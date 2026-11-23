@@ -264,6 +264,22 @@ table.parts tr.hit td { cursor: pointer; } table.parts tr.hit:hover td { backgro
 .ucrole input.use { grid-column: 1 / span 3; }
 ul.uclist { margin: 0 0 6px; padding-left: 20px; max-width: 820px; }
 ul.uclist li { margin: 3px 0; }
+.sqs { margin: 2px 0 8px; }
+details.sq > summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 2px 0; }
+details.sq[open] > summary { margin-bottom: 4px; }
+.ucq { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ucq input { min-width: 0; }
+.ucq input.sqn { grid-column: 1 / span 2; font-size: 12.5px; }
+.metabar { gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
+.metabar .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gfspin .8s linear infinite; color: var(--ink-2); }
+h3.sub { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 14px 0 6px; }
+h3.sub .n { color: var(--ink-dim); font-weight: 400; }
+.keytag { display: inline-block; font: 600 10.5px var(--sans); padding: 0 5px; border-radius: 4px; background: var(--info-soft); color: var(--ink-2); vertical-align: 1px; }
+.keytag.fk { background: var(--surface-sunk); }
+.dtable tr.unused td { color: var(--ink-dim); }
+.dtable tr.unused td .mono { color: var(--ink-2); }
+.warnText { color: var(--warn) !important; }
+.othertables { max-height: 260px; overflow: auto; padding: 8px 12px; }
 .reqlist { display: flex; flex-direction: column; gap: 6px; }
 .req { border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
 .req summary { padding: 6px 10px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; list-style: none; }
@@ -533,9 +549,12 @@ var GF_DEMO = (function () {
     notes: [
       "<https://models.example.com/core> <urn:graph-shop:purpose> \"Give every other model one agreed way to say who a party is, where it is and how it is identified, so that a customer in sales, a client in compliance and a supplier in logistics can be recognised as the same person or organization. Teams build on it instead of defining party, address and identifier again in each project.\" ;",
       "  <urn:graph-shop:useCase> \"Onboard a new business application onto the shared party record\" ,\n    \"Reconcile addresses and identifiers across systems\" ;",
-      "  <urn:graph-shop:businessQuestion> \"How many distinct organizations do we do business with?\" ,\n    \"Which of our records describe the same company?\" ;",
-      "  <urn:graph-shop:competencyQuestion> \"What is the registered address and country of a given party?\" ,\n    \"Which people are employed by a given organization?\" ;",
+      "  <urn:graph-shop:businessQuestion> core:bq_count_organizations ,\n    \"Which of our records describe the same company?\" ;",
+      "  <urn:graph-shop:competencyQuestion> core:cq_party_address ,\n    core:cq_people_by_organization ;",
       "  dct:audience core:post_data_modeller, core:post_data_steward, core:post_integration_engineer .",
+      "core:bq_count_organizations rdfs:label \"How many distinct organizations do we do business with?\" ; <urn:graph-shop:storedQuery> \"core_count_organizations\" .",
+      "core:cq_party_address rdfs:label \"What is the registered address and country of a given party?\" ; <urn:graph-shop:storedQuery> \"core_party_address\" .",
+      "core:cq_people_by_organization rdfs:label \"Which people are employed by a given organization?\" ; <urn:graph-shop:storedQuery> \"core_people_by_organization\" .",
       "core:post_data_modeller a org:Post ; rdfs:label \"Data modeller\" ; rdfs:comment \"Starts each new model from Party, Address and Identifier instead of drawing them again.\" ; org:postIn core:unit_enterprise_data_architecture .",
       "core:unit_enterprise_data_architecture a org:OrganizationalUnit ; rdfs:label \"Enterprise data architecture\" .",
       "core:post_data_steward a org:Post ; rdfs:label \"Data steward\" ; rdfs:comment \"Checks that one person or organization has one record, whichever system it came from.\" ; org:postIn core:unit_master_data_management .",
@@ -544,10 +563,10 @@ var GF_DEMO = (function () {
       "core:unit_integration a org:OrganizationalUnit ; rdfs:label \"Integration\" ."
     ].join('\n'),
     questions: [
-      { id: 'core-q1', text: 'What is the registered address and country of a given party?',
+      { id: 'core-q1', stored: 'core_party_address', text: 'What is the registered address and country of a given party?',
         needs: ['core:Party', 'core:hasAddress', 'core:Address', 'core:street', 'core:city', 'core:inCountry', 'core:Country', 'core:isoCode'],
         sparql: 'SELECT ?street ?city ?country WHERE {\n  ?party core:hasAddress ?a .\n  ?a core:street ?street ; core:city ?city ; core:inCountry/core:isoCode ?country .\n}' },
-      { id: 'core-q2', text: 'Which people are employed by a given organization?',
+      { id: 'core-q2', stored: 'core_people_by_organization', text: 'Which people are employed by a given organization?',
         needs: ['core:Person', 'core:Organization', 'core:employedBy', 'core:name'],
         sparql: 'SELECT ?person ?name WHERE {\n  ?person a core:Person ; core:employedBy ?org ; core:name ?name .\n}' }
     ] });
@@ -606,8 +625,11 @@ var GF_DEMO = (function () {
       "<https://models.example.com/c360> <urn:graph-shop:purpose> \"Answer questions about a customer that no single system can: what they bought, which accounts they hold, how they contacted us and how that went. Built so marketing can target and service can respond with the whole history in view, without copying data out of the CRM and order systems.\" ;",
       "  <urn:graph-shop:useCase> \"Target campaigns at customers with a recent poor experience\" ,\n    \"Prepare service agents with the full customer history\" ,\n    \"Spot customers likely to leave\" ;",
       "  <urn:graph-shop:businessQuestion> \"Which customers are worth the most to us, and are they happy?\" ,\n    \"Where do customers prefer to contact us?\" ;",
-      "  <urn:graph-shop:competencyQuestion> \"Which high-value customers had a negative service interaction in the last 90 days?\" ,\n    \"What has a customer ordered, and how much have they spent?\" ,\n    \"Through which channels do customers in a given country contact us?\" ;",
+      "  <urn:graph-shop:competencyQuestion> c360:cq_unhappy_high_value_customers ,\n    c360:cq_customer_spend ,\n    c360:cq_contact_channels_by_country ;",
       "  dct:audience c360:post_campaign_analyst, c360:post_service_team_lead, c360:post_account_manager, c360:post_data_scientist .",
+      "c360:cq_unhappy_high_value_customers rdfs:label \"Which high-value customers had a negative service interaction in the last 90 days?\" ; <urn:graph-shop:storedQuery> \"c360_unhappy_high_value_customers\" .",
+      "c360:cq_customer_spend rdfs:label \"What has a customer ordered, and how much have they spent?\" ; <urn:graph-shop:storedQuery> \"c360_customer_spend\" .",
+      "c360:cq_contact_channels_by_country rdfs:label \"Through which channels do customers in a given country contact us?\" ; <urn:graph-shop:storedQuery> \"c360_contact_channels_by_country\" .",
       "c360:post_campaign_analyst a org:Post ; rdfs:label \"Campaign analyst\" ; rdfs:comment \"Builds segments such as high-value customers who recently had a poor service experience.\" ; org:postIn c360:unit_marketing .",
       "c360:unit_marketing a org:OrganizationalUnit ; rdfs:label \"Marketing\" .",
       "c360:post_service_team_lead a org:Post ; rdfs:label \"Service team lead\" ; rdfs:comment \"Sees a customer’s orders and recent contacts before calling back.\" ; org:postIn c360:unit_customer_service .",
@@ -619,13 +641,13 @@ var GF_DEMO = (function () {
     ].join('\n'),
     reuses: { from: 'core', version: '2.0.0', components: ['core:Party', 'core:Address', 'core:Country', 'core:hasAddress', 'core:inCountry', 'core:name', 'core:street', 'core:city', 'core:postalCode', 'core:isoCode'] },
     questions: [
-      { id: 'c360-q1', text: 'Which high-value customers had a negative service interaction in the last 90 days?',
+      { id: 'c360-q1', stored: 'c360_unhappy_high_value_customers', text: 'Which high-value customers had a negative service interaction in the last 90 days?',
         needs: ['c360:Customer', 'c360:HighValueCustomer', 'c360:rule_highValue', 'c360:lifetimeValue', 'c360:hadInteraction', 'c360:Interaction', 'c360:sentiment', 'c360:interactionDate'],
         sparql: 'SELECT ?customer ?when WHERE {\n  ?customer a c360:HighValueCustomer ; c360:hadInteraction ?i .\n  ?i c360:sentiment "negative" ; c360:interactionDate ?when .\n  FILTER(?when > NOW() - "P90D"^^xsd:duration)\n}' },
-      { id: 'c360-q2', text: 'What has a customer ordered, and how much have they spent?',
+      { id: 'c360-q2', stored: 'c360_customer_spend', text: 'What has a customer ordered, and how much have they spent?',
         needs: ['c360:Customer', 'c360:placedOrder', 'c360:Order', 'c360:orderTotal', 'c360:hasLine', 'c360:OrderLine', 'c360:forProduct', 'c360:Product', 'c360:productName'],
         sparql: 'SELECT ?product (SUM(?total) AS ?spent) WHERE {\n  ?customer c360:placedOrder ?o .\n  ?o c360:orderTotal ?total ; c360:hasLine/c360:forProduct/c360:productName ?product .\n} GROUP BY ?product' },
-      { id: 'c360-q3', text: 'Through which channels do customers in a given country contact us?',
+      { id: 'c360-q3', stored: 'c360_contact_channels_by_country', text: 'Through which channels do customers in a given country contact us?',
         needs: ['c360:Customer', 'core:hasAddress', 'core:Address', 'core:inCountry', 'core:Country', 'c360:hadInteraction', 'c360:Interaction', 'c360:viaChannel', 'c360:Channel'],
         sparql: 'SELECT ?channel (COUNT(?i) AS ?contacts) WHERE {\n  ?c a c360:Customer ; core:hasAddress/core:inCountry/core:isoCode "DE" ; c360:hadInteraction ?i .\n  ?i c360:viaChannel ?channel .\n} GROUP BY ?channel' }
     ] });
@@ -707,8 +729,11 @@ var GF_DEMO = (function () {
       "<https://models.example.com/scm> <urn:graph-shop:purpose> \"Show in one place where every purchase order stands between the supplier and the warehouse shelf. Orders, shipments and stock live in three systems, so a late shipment used to be noticed days later; the model links them so a delay shows up together with the stock it affects.\" ;",
       "  <urn:graph-shop:useCase> \"Warn planners about late inbound shipments\" ,\n    \"Plan stock between warehouses\" ;",
       "  <urn:graph-shop:businessQuestion> \"Which suppliers deliver late most often?\" ,\n    \"Do we hold enough stock to meet next month's orders?\" ;",
-      "  <urn:graph-shop:competencyQuestion> \"Which late shipments carry purchase orders from a given supplier?\" ,\n    \"How much stock of a product is held at each warehouse?\" ,\n    \"Which suppliers are located in a given country?\" ;",
+      "  <urn:graph-shop:competencyQuestion> scm:cq_late_shipments_by_supplier ,\n    scm:cq_stock_by_warehouse ,\n    scm:cq_suppliers_by_country ;",
       "  dct:audience scm:post_supply_planner, scm:post_buyer, scm:post_site_manager .",
+      "scm:cq_late_shipments_by_supplier rdfs:label \"Which late shipments carry purchase orders from a given supplier?\" ; <urn:graph-shop:storedQuery> \"scm_late_shipments_by_supplier\" .",
+      "scm:cq_stock_by_warehouse rdfs:label \"How much stock of a product is held at each warehouse?\" ; <urn:graph-shop:storedQuery> \"scm_stock_by_warehouse\" .",
+      "scm:cq_suppliers_by_country rdfs:label \"Which suppliers are located in a given country?\" .",
       "scm:post_supply_planner a org:Post ; rdfs:label \"Supply planner\" ; rdfs:comment \"Finds late shipments and the purchase orders they carry.\" ; org:postIn scm:unit_logistics_operations .",
       "scm:unit_logistics_operations a org:OrganizationalUnit ; rdfs:label \"Logistics operations\" .",
       "scm:post_buyer a org:Post ; rdfs:label \"Buyer\" ; rdfs:comment \"Follows a supplier’s open orders and delivery record.\" ; org:postIn scm:unit_procurement .",
@@ -718,10 +743,10 @@ var GF_DEMO = (function () {
     ].join('\n'),
     reuses: { from: 'core', version: '2.1.0', components: ['core:Organization', 'core:Party', 'core:Address', 'core:Country', 'core:hasAddress', 'core:inCountry', 'core:legalName', 'core:isoCode'] },
     questions: [
-      { id: 'scm-q1', text: 'Which late shipments carry purchase orders from a given supplier?',
+      { id: 'scm-q1', stored: 'scm_late_shipments_by_supplier', text: 'Which late shipments carry purchase orders from a given supplier?',
         needs: ['scm:Shipment', 'scm:DelayedShipment', 'scm:rule_delayed', 'scm:expectedArrival', 'scm:actualArrival', 'scm:fulfils', 'scm:PurchaseOrder', 'scm:orderedFrom', 'scm:Supplier'],
         sparql: 'SELECT ?shipment ?po WHERE {\n  ?shipment a scm:DelayedShipment ; scm:fulfils ?po .\n  ?po scm:orderedFrom ?supplier .\n}' },
-      { id: 'scm-q2', text: 'How much stock of a product is held at each warehouse?',
+      { id: 'scm-q2', stored: 'scm_stock_by_warehouse', text: 'How much stock of a product is held at each warehouse?',
         needs: ['scm:InventoryPosition', 'scm:quantityOnHand', 'scm:ofProduct', 'scm:Product', 'scm:atFacility', 'scm:Warehouse', 'scm:Facility'],
         sparql: 'SELECT ?warehouse (SUM(?q) AS ?onHand) WHERE {\n  ?pos scm:ofProduct ?product ; scm:atFacility ?warehouse ; scm:quantityOnHand ?q .\n  ?warehouse a scm:Warehouse .\n} GROUP BY ?warehouse' },
       { id: 'scm-q3', text: 'Which suppliers are located in a given country?',
@@ -793,8 +818,11 @@ var GF_DEMO = (function () {
       "<https://models.example.com/kyc> <urn:graph-shop:purpose> \"Let investigators follow ownership and money in one graph: who a client is, who owns them, how risky they were assessed to be and what moved through their accounts. Built to shorten due-diligence reviews and to show the facts behind each alert.\" ;",
       "  <urn:graph-shop:useCase> \"Due diligence at client onboarding and periodic review\" ,\n    \"Investigate transaction monitoring alerts\" ,\n    \"Prepare regulatory reports\" ;",
       "  <urn:graph-shop:businessQuestion> \"Who really owns and controls our corporate clients?\" ,\n    \"How much money moved through high-risk accounts this quarter?\" ;",
-      "  <urn:graph-shop:competencyQuestion> \"Which clients own 25% or more of an organization assessed as high risk?\" ,\n    \"Which accounts sent reportable transactions last month?\" ,\n    \"Which alerts were raised on transactions from a given client's accounts?\" ;",
+      "  <urn:graph-shop:competencyQuestion> kyc:cq_high_risk_owners ,\n    kyc:cq_reportable_accounts ,\n    kyc:cq_alerts_by_client ;",
       "  dct:audience kyc:post_due_diligence_analyst, kyc:post_investigator, kyc:post_compliance_officer .",
+      "kyc:cq_high_risk_owners rdfs:label \"Which clients own 25% or more of an organization assessed as high risk?\" ; <urn:graph-shop:storedQuery> \"kyc_high_risk_owners\" .",
+      "kyc:cq_reportable_accounts rdfs:label \"Which accounts sent reportable transactions last month?\" ; <urn:graph-shop:storedQuery> \"kyc_reportable_accounts\" .",
+      "kyc:cq_alerts_by_client rdfs:label \"Which alerts were raised on transactions from a given client's accounts?\" ; <urn:graph-shop:storedQuery> \"kyc_alerts_by_client\" .",
       "kyc:post_due_diligence_analyst a org:Post ; rdfs:label \"Due-diligence analyst\" ; rdfs:comment \"Reviews a client’s ownership chain and risk assessments at onboarding and at each periodic review.\" ; org:postIn kyc:unit_financial_crime_compliance .",
       "kyc:unit_financial_crime_compliance a org:OrganizationalUnit ; rdfs:label \"Financial crime compliance\" .",
       "kyc:post_investigator a org:Post ; rdfs:label \"Investigator\" ; rdfs:comment \"Traces the transactions behind an alert to the accounts and owners involved.\" ; org:postIn kyc:unit_investigations .",
@@ -804,13 +832,13 @@ var GF_DEMO = (function () {
     ].join('\n'),
     reuses: { from: 'c360', version: '1.4.0', components: ['c360:Account', 'c360:holdsAccount', 'c360:accountNumber', 'core:Party', 'core:Person', 'core:Organization', 'core:Identifier', 'core:hasIdentifier', 'core:name'] },
     questions: [
-      { id: 'kyc-q1', text: 'Which clients own 25% or more of an organization assessed as high risk?',
+      { id: 'kyc-q1', stored: 'kyc_high_risk_owners', text: 'Which clients own 25% or more of an organization assessed as high risk?',
         needs: ['kyc:Client', 'kyc:Ownership', 'kyc:owner', 'kyc:ownedEntity', 'kyc:ownershipPercent', 'core:Organization', 'kyc:HighRiskParty', 'kyc:rule_highRisk', 'kyc:RiskAssessment', 'kyc:riskScore', 'kyc:assessedParty'],
         sparql: 'SELECT ?client ?org ?pct WHERE {\n  ?stake kyc:owner ?client ; kyc:ownedEntity ?org ; kyc:ownershipPercent ?pct .\n  ?client a kyc:Client . ?org a kyc:HighRiskParty .\n  FILTER(?pct >= 25)\n}' },
-      { id: 'kyc-q2', text: 'Which accounts sent reportable transactions last month?',
+      { id: 'kyc-q2', stored: 'kyc_reportable_accounts', text: 'Which accounts sent reportable transactions last month?',
         needs: ['c360:Account', 'kyc:Transaction', 'kyc:ReportableTransaction', 'kyc:rule_reportable', 'kyc:fromAccount', 'kyc:amount', 'kyc:bookedAt'],
         sparql: 'SELECT ?account (COUNT(?t) AS ?n) WHERE {\n  ?t a kyc:ReportableTransaction ; kyc:fromAccount ?account ; kyc:bookedAt ?when .\n  FILTER(?when > NOW() - "P31D"^^xsd:duration)\n} GROUP BY ?account' },
-      { id: 'kyc-q3', text: 'Which alerts were raised on transactions from a given client\'s accounts?',
+      { id: 'kyc-q3', stored: 'kyc_alerts_by_client', text: 'Which alerts were raised on transactions from a given client\'s accounts?',
         needs: ['kyc:Alert', 'kyc:raisedOn', 'kyc:alertReason', 'kyc:Transaction', 'kyc:fromAccount', 'c360:Account', 'c360:holdsAccount', 'kyc:Client'],
         sparql: 'SELECT ?alert ?reason WHERE {\n  ?client a kyc:Client ; c360:holdsAccount ?acct .\n  ?t kyc:fromAccount ?acct . ?alert kyc:raisedOn ?t ; kyc:alertReason ?reason .\n}' }
     ] });
@@ -880,6 +908,79 @@ var GF_DEMO = (function () {
     screening_rest: { label: 'Screening vendor (REST API)', platform: 'REST connector' }
   };
 
+  /* ---------------------------------------------------------------- Table metadata
+     What the sample sources say about their tables, in the shape a server read gives (GF.readSourceMeta):
+     every column in order with its type ('?' = may be empty), and the key sets declared on the source
+     or its virtual graph. Columns no mapping block reads are there too, as on a real source. */
+  var sourceMeta = {};
+  function tables(ds, list, keys, other) {
+    sourceMeta[ds] = { ds: ds, readAt: '2026-11-20T09:00:00Z', via: 'sample', problems: [], missing: [], otherTables: other || [], keyOptions: keys,
+      tables: list.map(function (t) {
+        var p = t[0].split('.'), name = p.pop();
+        return { name: name, schema: p.join('.'), catalog: '', via: 'metadata', props: { tableType: 'TABLE' },
+          columns: t[1].split(/\s*\|\s*/).map(function (c, i) { var w = c.split(' '); return { name: w[0], pos: i + 1, props: { columnType: w[1], nullable: w[2] === '?' ? 'yes' : 'no' } }; }) };
+      }) };
+  }
+  function ks(option, text, from) { return { option: option, text: text, from: from || 'data source' }; }
+  tables('mdm_postgres', [
+    ['mdm.person', 'person_id bigint | given_name text | family_name text | birth_date date ? | email text ? | address_id bigint ? | valid_from timestamp'],
+    ['mdm.organization', 'org_id bigint | legal_name text | lei char(20) ? | founded_on date ? | address_id bigint ?'],
+    ['mdm.address', 'address_id bigint | street text | city text | postal_code text ? | region text ? | country_code char(2)'],
+    ['ref.country', 'iso2 char(2) | iso3 char(3) | country_name text']
+  ], [ks('unique.key.sets', '(mdm.person.person_id), (mdm.organization.org_id), (mdm.organization.lei), (mdm.address.address_id), (ref.country.iso2), (ref.country.iso3)'),
+    ks('foreign.key.sets', '(mdm.person.address_id -> mdm.address.address_id), (mdm.organization.address_id -> mdm.address.address_id), (mdm.address.country_code -> ref.country.iso2)'),
+    ks('functional.dependency.sets', '(mdm.organization.lei -> mdm.organization.legal_name)')],
+    ['mdm.merge_history', 'mdm.party_identifier', 'ref.currency']);
+  tables('crm_postgres', [
+    ['crm.customers', 'customer_id integer | full_name text | customer_since date | segment text ? | lifetime_value numeric(12,2) ? | tax_id text ? | kyc_required smallint | address_id integer ?'],
+    ['crm.customer_addresses', 'address_id integer | line1 text | line2 text ? | town text | zip text ? | country char(2)'],
+    ['crm.accounts', 'account_id integer | customer_id integer | account_no text | status text | opened_on date'],
+    ['crm.interactions', 'interaction_id bigint | customer_id integer | occurred_at timestamp | channel_code text | channel_name text | sentiment text ? | notes text ?']
+  ], [ks('unique.key.sets', '(crm.customers.customer_id), (crm.customer_addresses.address_id), (crm.accounts.account_id), (crm.accounts.account_no), (crm.interactions.interaction_id)'),
+    ks('foreign.key.sets', '(crm.customers.address_id -> crm.customer_addresses.address_id), (crm.accounts.customer_id -> crm.customers.customer_id), (crm.interactions.customer_id -> crm.customers.customer_id)'),
+    ks('functional.dependency.sets', '(crm.interactions.channel_code -> crm.interactions.channel_name)')],
+    ['crm.campaigns', 'crm.consents', 'crm.audit_log']);
+  tables('erp_oracle', [
+    ['erp.sales_orders', 'order_id NUMBER(12) | customer_id NUMBER(10) | order_date DATE | total_gross NUMBER(14,2) | currency CHAR(3)'],
+    ['erp.sales_order_lines', 'order_id NUMBER(12) | line_no NUMBER(4) | sku VARCHAR2(30) | qty NUMBER(10) | unit_price NUMBER(12,2)'],
+    ['erp.products', 'sku VARCHAR2(30) | display_name VARCHAR2(120) | part_no VARCHAR2(30) ?'],
+    ['erp.items', 'part_no VARCHAR2(30) | description VARCHAR2(200) ? | preferred_vendor_id NUMBER(10) ?'],
+    ['erp.vendors', 'vendor_id NUMBER(10) | vendor_name VARCHAR2(120) | address_id NUMBER(10) ?'],
+    ['erp.purchase_orders', 'po_id NUMBER(12) | po_no VARCHAR2(20) | po_date DATE | vendor_id NUMBER(10) | part_no VARCHAR2(30)'],
+    ['erp.currencies', 'code CHAR(3) | currency_name VARCHAR2(60)']
+  ], [ks('unique.key.sets', '(erp.sales_orders.order_id), (erp.sales_order_lines.order_id, erp.sales_order_lines.line_no), (erp.products.sku), (erp.items.part_no), (erp.vendors.vendor_id), (erp.purchase_orders.po_id), (erp.purchase_orders.po_no), (erp.currencies.code)'),
+    ks('foreign.key.sets', '(erp.sales_order_lines.order_id -> erp.sales_orders.order_id), (erp.sales_order_lines.sku -> erp.products.sku), (erp.products.part_no -> erp.items.part_no), (erp.items.preferred_vendor_id -> erp.vendors.vendor_id), (erp.purchase_orders.vendor_id -> erp.vendors.vendor_id), (erp.purchase_orders.part_no -> erp.items.part_no), (erp.sales_orders.currency -> erp.currencies.code)'),
+    ks('functional.dependency.sets', '(erp.purchase_orders.po_no -> erp.purchase_orders.po_date, erp.purchase_orders.vendor_id)')],
+    ['erp.gl_entries', 'erp.invoices', 'erp.price_lists']);
+  tables('wms_snowflake', [
+    ['wms.shipments', 'shipment_id NUMBER(38,0) | po_id NUMBER(38,0) ? | carrier VARCHAR | origin_site VARCHAR | dest_site VARCHAR | eta TIMESTAMP_NTZ ? | arrived_on TIMESTAMP_NTZ ?'],
+    ['wms.sites', 'site_code VARCHAR | site_name VARCHAR | site_type VARCHAR | country_code VARCHAR ?'],
+    ['wms.inventory_snapshot', 'snapshot_date DATE | site_code VARCHAR | part_no VARCHAR | on_hand NUMBER(38,0)']
+  ], [ks('unique.key.sets', '(wms.shipments.shipment_id), (wms.sites.site_code), (wms.inventory_snapshot.snapshot_date, wms.inventory_snapshot.site_code, wms.inventory_snapshot.part_no)', 'virtual graph scm_wms'),
+    ks('foreign.key.sets', '(wms.shipments.origin_site -> wms.sites.site_code), (wms.shipments.dest_site -> wms.sites.site_code), (wms.inventory_snapshot.site_code -> wms.sites.site_code)', 'virtual graph scm_wms')],
+    ['wms.pick_lists', 'wms.carriers']);
+  tables('core_banking_db2', [
+    ['cb.accounts', 'bank_code CHAR(4) | acct_id INTEGER | iban VARCHAR(34) | holder_id INTEGER | product_code CHAR(3) | opened DATE'],
+    ['cb.transactions', 'txn_id BIGINT | booked_ts TIMESTAMP | debit_acct VARCHAR(34) | credit_acct VARCHAR(34) | amount DECIMAL(15,2) | ccy CHAR(3) | channel CHAR(2) ?']
+  ], [ks('unique.key.sets', '(cb.accounts.bank_code, cb.accounts.acct_id), (cb.accounts.iban), (cb.transactions.txn_id)'),
+    ks('foreign.key.sets', '(cb.transactions.debit_acct -> cb.accounts.iban), (cb.transactions.credit_acct -> cb.accounts.iban)')],
+    ['cb.standing_orders', 'cb.fees']);
+  tables('screening_rest', [
+    ['RiskAssessments', 'assessment_id string | subject_id string | score int | assessed_date date | model_version string ?'],
+    ['OwnershipStakes', 'stake_id string | holder_id string | entity_id string | pct decimal | as_of date ?']
+  ], [], ['Alerts', 'Watchlists']);
+
+  /* ---------------------------------------------------------------- Stored queries
+     The queries that answer the sample models' questions, as a server lists them. */
+  var storedQueries = [], qPrefixes = models.map(function (m) { return 'PREFIX ' + m.prefix + ': <' + m.ns + '>'; }).concat(['PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>']).join('\n') + '\n\n';
+  models.forEach(function (m) {
+    (m.questions || []).forEach(function (q) {
+      if (q.stored) storedQueries.push({ name: q.stored, database: m.database, query: qPrefixes + q.sparql, description: q.text, reasoning: true, creator: 'J. Alvarez', server: 'https://stardog.internal.example.com' });
+    });
+  });
+  storedQueries.push({ name: 'core_count_organizations', database: 'enterprise_models', query: qPrefixes + 'SELECT (COUNT(DISTINCT ?org) AS ?organizations) WHERE {\n  ?org a core:Organization .\n}',
+    description: 'How many distinct organizations do we do business with?', reasoning: true, creator: 'J. Alvarez', server: 'https://stardog.internal.example.com' });
+
   /* ---------------------------------------------------------------- Past checkouts */
   function ck(id, when, who, useCase, database, items, vgs) {
     log.push({ id: id, when: when, who: who, useCase: useCase, server: 'https://stardog.internal.example.com', database: database,
@@ -906,11 +1007,11 @@ var GF_DEMO = (function () {
     [['scm:Shipment', '0.9.0', 'InReview'], ['scm:DelayedShipment', '0.9.0', 'InReview'], ['scm:rule_delayed', '0.9.0', 'InReview'], ['scm:expectedArrival', '0.9.0', 'InReview'], ['scm:actualArrival', '0.9.0', 'InReview'], ['scm:Warehouse', '0.9.0', 'InReview'], ['scm:Facility', '0.9.0', 'InReview'], ['scm:shipsTo', '0.9.0', 'InReview'], ['urn:mapping:scm:shipment', '0.9.0', 'InReview'], ['urn:mapping:scm:warehouse', '0.9.0', 'InReview']],
     ['tower_wms']);
 
-  return { models: models, components: comps, dataSources: dataSources, log: log, dataBase: 'https://data.example.com/' };
+  return { models: models, components: comps, dataSources: dataSources, sourceMeta: sourceMeta, storedQueries: storedQueries, log: log, dataBase: 'https://data.example.com/' };
 })();
 </script>
 <script id="gf-layout">
-/*! Ontology Layouts (Tidy Mycelium, link routing), copied from its dist build at commit 8c02fb5.
+/*! Ontology Layouts (Tidy Mycelium, link routing), copied from its dist build at commit 5872cd7.
  * Copyright 2026 The ontology-layouts authors. Licensed under the Apache License, Version 2.0. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -3279,7 +3380,7 @@ function _tmCompact(P, boxes, lay, v) {
   const tagBox = (w, k) => { const mx = (X[E[k][0]] + X[E[k][1]]) / 2, my = (Y[E[k][0]] + Y[E[k][1]]) / 2, ex = Math.abs(X[w] - mx), ey = Math.abs(Y[w] - my);
     if (boxes[w].shape === 'circle') return Math.hypot(Math.max(0, ex - tagW[k] / 2), Math.max(0, ey - TH / 2)) < (boxes[w].r || hw[w]);
     return ex < hw[w] + tagW[k] / 2 && ey < hh[w] + TH / 2; };
-  const tagTag = (k, j) => Math.abs(X[E[k][0]] + X[E[k][1]] - X[E[j][0]] - X[E[j][1]]) / 2 < (tagW[k] + tagW[j]) / 2 && Math.abs(Y[E[k][0]] + Y[E[k][1]] - Y[E[j][0]] - Y[E[j][1]]) / 2 < TH;
+  const tagTag = (k, j) => !(Math.min(E[k][0], E[k][1]) === Math.min(E[j][0], E[j][1]) && Math.max(E[k][0], E[k][1]) === Math.max(E[j][0], E[j][1])) && Math.abs(X[E[k][0]] + X[E[k][1]] - X[E[j][0]] - X[E[j][1]]) / 2 < (tagW[k] + tagW[j]) / 2 && Math.abs(Y[E[k][0]] + Y[E[k][1]] - Y[E[j][0]] - Y[E[j][1]]) / 2 < TH;
   const tagRect = (k, m) => { const mx = (X[E[k][0]] + X[E[k][1]]) / 2, my = (Y[E[k][0]] + Y[E[k][1]]) / 2; return [mx - tagW[k] / 2 - m, my - TH / 2 - m, mx + tagW[k] / 2 + m, my + TH / 2 + m]; };
   function tags(S, ks) { let t = 0;
     for (const k of ks) { if (!tagW[k]) continue; const bb = tagRect(k, pM);
@@ -3555,6 +3656,26 @@ function _ogDraw(boxes, links, opts) {
   const rr = _ogRouteLinks(clean, boxes, links, ex ? { settle: false, ...(o.route || {}) } : o.route);
   return { pos: rr.pos, routes: rr.routes, paths: _ogRoutePaths(rr.pos, boxes, links, rr.routes, { arrow: o.arrow || 0 }), groups: _ogGroups(boxes.length, links), algo: lay.algo };
 }
+// Where an app that draws each link's name at the middle of the link (midNames) puts the name. Links between the same two classes
+// share one middle, so their names would lie on each other: they are fanned apart instead, each name on its own arc (the middle
+// one straight when the count is odd). links [[s, t, kind?, nameWidth?]]; returns one { x, y, offset, nx, ny } per link (null for
+// a link from a class to itself). Draw the link as a curve whose middle lies `offset` px along the unit normal (nx, ny) from the
+// straight line (a quadratic curve's control point at twice the offset) and put the name's centre at (x, y), which may lie a little
+// along the link from that point so that wide names on a steep link do not touch.
+function _ogNameSpots(pos, boxes, links, o = {}) {
+  const H = o.midNames || 14, step = Math.max(o.sep || 24, H + 10), by = new Map();
+  links.forEach((l, k) => { if (l[0] === l[1]) return; const key = Math.min(l[0], l[1]) + ":" + Math.max(l[0], l[1]); if (!by.has(key)) by.set(key, []); by.get(key).push(k); });
+  const out = links.map(() => null);
+  for (const ks of by.values()) {
+    const a = Math.min(links[ks[0]][0], links[ks[0]][1]), b = Math.max(links[ks[0]][0], links[ks[0]][1]), dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y, L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L, ny = dx / L, ux = dx / L, uy = dy / L, w = Math.max(...ks.map((k) => links[k][3] || 0)) + 2;
+    // the arcs are `step` apart across the link, which is not enough for wide names on a steep link: slide the names along it too, just far enough that neighbours do not touch
+    let T = 0; while (T < 400 && Math.abs(step * nx + T * ux) < w && Math.abs(step * ny + T * uy) < H + 2) T++;
+    ks.forEach((k, j) => { const c = j - (ks.length - 1) / 2, off = c * step;
+      out[k] = { x: (pos[a].x + pos[b].x) / 2 + nx * off + ux * c * T, y: (pos[a].y + pos[b].y) / 2 + ny * off + uy * c * T, offset: off, nx, ny }; });
+  }
+  return out;
+}
 // Loaded as a script, this is the library's one global; as a module, import it (see README, "Using the code").
 const OntologyLayouts = {
   draw: _ogDraw,                 // (boxes, links, { arrow, seed, keep, exact, route }) -> { pos, routes, paths, groups, algo }: everything below in one call
@@ -3565,6 +3686,7 @@ const OntologyLayouts = {
   tidyStress: _ogCompactLayout,  // same
   mycelium: _ogGroupedLayout,    // same, or null for fewer than 8 classes
   cleanUp: _ogLayoutCleanUp,     // (pos, boxes, links, startedAt) -> [{x, y}]; startedAt: now() read before the layout
+  nameSpots: _ogNameSpots,       // (pos, boxes, links, { midNames, sep }) -> [{ x, y, offset, nx, ny }]: where to draw each link's name at its middle, parallel links fanned apart
   routeLinks: _ogRouteLinks,     // (pos, boxes, links, opts) -> { routes, pos, stats }: draw the classes at the returned pos
   routePaths: _ogRoutePaths,     // (pos, boxes, links, routes, { arrow }) -> [{ points, tip, angle }]
   groups: _ogGroups,             // (n, links) -> a group number per class
@@ -3777,6 +3899,7 @@ var GF = (function () {
     return {
       prefixes: prefixes, models: models, modelOrder: cat.models.map(function (m) { return m.id; }),
       list: list, byIri: byIri, dataSources: cat.dataSources || {}, dataBase: cat.dataBase || 'https://data.example.com/',
+      sourceMeta: cat.sourceMeta || {}, storedQueries: cat.storedQueries || [], storedQueryErrors: cat.storedQueryErrors || [],
       subClasses: subClasses, propsByDomain: propsByDomain, propsByRange: propsByRange, mappingsFor: mappingsFor,
       rulesUsing: rulesUsing, rulesInferring: rulesInferring, byLabel: byLabel, log: logEntries, takenCount: takenCount, choices: choices
     };
@@ -4143,6 +4266,13 @@ var GF = (function () {
     nodes.forEach(function (n, i) { if (!keep || !keep[i]) pos[n.id] = { x: out[i].x, y: out[i].y }; });
     return true;
   }
+  /* Where the name of each link goes when it is drawn at the middle of the link. links: [from index, to index, 1, name width];
+     links between the same two classes get names apart, each on its own arc (see drawGraph). null per link when the
+     library is missing or the link runs from a class to itself. */
+  function nameSpots(pos, boxes, links, o) {
+    var L = typeof OntologyLayouts !== 'undefined' ? OntologyLayouts : null;
+    return L && L.nameSpots ? L.nameSpots(pos, boxes, links, o) : links.map(function () { return null; });
+  }
   function separateBoxes(nodes, pos, fixed, gapX, gapY) {
     gapX = gapX == null ? 36 : gapX; gapY = gapY == null ? 28 : gapY;
     var ns = nodes.filter(function (n) { return pos[n.id]; }), cx = 0, cy = 0, moved = 0;
@@ -4414,18 +4544,28 @@ var GF = (function () {
        questions    <urn:graph-shop:competencyQuestion>, one per value (a value holding
                     several is split at line breaks and after each question mark)
        business     <urn:graph-shop:businessQuestion>, one per value
+                    A question may also be a resource: its rdfs:label is the question, and
+                    <urn:graph-shop:storedQuery> names the stored query that answers it → queries[text]
        audience     dct:audience: an org:Post (rdfs:label = role, rdfs:comment = what for,
                     org:postIn → a unit's rdfs:label), any resource (its label), or plain text
      A model that states none of them gets null, and its Use cases tab says which statements to add. */
-  var PURPOSE = LOG_NS + 'purpose', USE_CASE = LOG_NS + 'useCase', COMPETENCY_Q = LOG_NS + 'competencyQuestion', BUSINESS_Q = LOG_NS + 'businessQuestion';
+  var PURPOSE = LOG_NS + 'purpose', USE_CASE = LOG_NS + 'useCase', COMPETENCY_Q = LOG_NS + 'competencyQuestion', BUSINESS_Q = LOG_NS + 'businessQuestion', STORED_Q = LOG_NS + 'storedQuery';
   function useCaseNotes(ont, about) {
     var D = STD_PREFIXES;
     var objs = function (s, p) { return about(s).filter(function (x) { return x.p === p; }); };
     var text = function (s, p) { return objs(s, p).map(function (x) { return String(x.o).trim(); }).filter(Boolean); };
     var name = function (s) { return text(s, D.rdfs + 'label')[0] || localName(s); };
+    var queries = {};
     var split = function (p, qmarks) {
-      var out = [];
-      text(ont, p).forEach(function (v) { v.split(qmarks ? /\n+|(?<=\?)\s+/ : /\n+/).forEach(function (q) { q = q.trim(); if (q && out.indexOf(q) < 0) out.push(q); }); });
+      var out = [], put = function (q) { q = String(q).trim(); if (q && out.indexOf(q) < 0) out.push(q); return q; };
+      objs(ont, p).forEach(function (x) {
+        if (!x.lit) {
+          var q = put(name(x.o)), sq = text(x.o, STORED_Q);
+          if (q && sq.length) queries[q] = uniq((queries[q] || []).concat(sq));
+          return;
+        }
+        String(x.o).split(qmarks ? /\n+|(?<=\?)\s+/ : /\n+/).forEach(put);
+      });
       return out;
     };
     var qs = split(COMPETENCY_Q, true), uc = split(USE_CASE), bq = split(BUSINESS_Q, true);
@@ -4435,27 +4575,58 @@ var GF = (function () {
       return { iri: x.o, role: name(x.o), area: unit ? name(unit) : '', use: text(x.o, D.rdfs + 'comment')[0] || '' };
     }).filter(function (a) { return a.role; });
     var purpose = text(ont, PURPOSE).join('\n\n');
-    return purpose || qs.length || uc.length || bq.length || audience.length ? { purpose: purpose, useCases: uc, business: bq, questions: qs, audience: audience } : null;
+    return purpose || qs.length || uc.length || bq.length || audience.length ? { purpose: purpose, useCases: uc, business: bq, questions: qs, queries: queries, audience: audience } : null;
   }
   /* What the user wrote about a new model while assembling it, tidied: lists from one-per-line text,
-     blank rows dropped. n: { purpose, useCases, business, questions (text), audience [{role, area, use}] }. */
+     blank rows dropped. n: { purpose, useCases (text), business and questions (text, or rows
+     [{text, query}] where query names the stored query that answers it), audience [{role, area, use}] }.
+     → { purpose, useCases[], business[], questions[], queries {question: [stored query names]}, audience[] } */
+  function questionRows(v) {
+    var t = function (x) { return String(x == null ? '' : x).trim(); };
+    // text (an older project, or a test) holds one question per line, or several one after another
+    return (Array.isArray(v) ? v : String(v || '').split(/\n+|(?<=\?)\s+/)).map(function (x) { return x && typeof x === 'object' ? { text: t(x.text), query: t(x.query) } : { text: t(x), query: '' }; });
+  }
   function cleanNotes(n) {
     n = n || {};
     var lines = function (v) { return (Array.isArray(v) ? v : String(v || '').split(/\n+/)).map(function (x) { return String(x).trim(); }).filter(Boolean); };
     var t = function (v) { return String(v || '').trim(); };
     var aud = (Array.isArray(n.audience) ? n.audience : []).map(function (a) { return { role: t(a && a.role), area: t(a && a.area), use: t(a && a.use) }; }).filter(function (a) { return a.role; });
-    return { purpose: t(n.purpose), useCases: lines(n.useCases), business: lines(n.business), questions: lines(n.questions), audience: aud };
+    var queries = {}, rows = function (v) {
+      var out = [];
+      questionRows(v).forEach(function (r) {
+        if (!r.text) return;
+        if (out.indexOf(r.text) < 0) out.push(r.text);
+        if (r.query) queries[r.text] = uniq((queries[r.text] || []).concat(r.query));
+      });
+      return out;
+    };
+    var bq = rows(n.business), qs = rows(n.questions);
+    Object.keys(n.queries || {}).forEach(function (k) { if (bq.indexOf(k) >= 0 || qs.indexOf(k) >= 0) queries[k] = uniq((queries[k] || []).concat(n.queries[k]).map(t)); });
+    return { purpose: t(n.purpose), useCases: lines(n.useCases), business: bq, questions: qs, queries: queries, audience: aud };
   }
   function notesEmpty(n) { n = cleanNotes(n); return !n.purpose && !n.useCases.length && !n.business.length && !n.questions.length && !n.audience.length; }
-  /* The statements that put those notes into a model: lines for the ontology header, and one minted
-     org:Post per role (with its org:OrganizationalUnit), named under the ontology IRI. */
+  /* The statements that put those notes into a model: lines for the ontology header, one minted
+     resource per question (rdfs:label, and the stored query that answers it), and one minted org:Post
+     per role (with its org:OrganizationalUnit), all named under the ontology IRI. */
   function notesTurtle(ontologyIri, notes) {
     var n = cleanNotes(notes), head = [], more = [], units = {}, posts = [];
     var mint = function (kind, name) { return ontologyIri + (/[#/:]$/.test(ontologyIri) ? '' : /^urn:/.test(ontologyIri) ? ':' : '/') + kind + '_' + slug(name); };
     if (n.purpose) head.push('<' + PURPOSE + '> ' + lit(n.purpose));
     if (n.useCases.length) head.push('<' + USE_CASE + '> ' + n.useCases.map(lit).join(' ,\n        '));
-    if (n.business.length) head.push('<' + BUSINESS_Q + '> ' + n.business.map(lit).join(' ,\n        '));
-    if (n.questions.length) head.push('<' + COMPETENCY_Q + '> ' + n.questions.map(lit).join(' ,\n        '));
+    var named = {}, question = function (kind) {
+      return function (q) {
+        var base = mint(kind, q.replace(/\?+$/, '')), iri = base, k = 2;
+        while (named[iri] && named[iri] !== q) iri = base + '_' + k++;
+        if (!named[iri]) {
+          named[iri] = q;
+          var sq = n.queries[q] || [];
+          more.push('<' + iri + '> rdfs:label ' + lit(q) + (sq.length ? ' ;\n    <' + STORED_Q + '> ' + sq.map(lit).join(' , ') : '') + ' .');
+        }
+        return '<' + iri + '>';
+      };
+    };
+    if (n.business.length) head.push('<' + BUSINESS_Q + '> ' + n.business.map(question('bq')).join(' ,\n        '));
+    if (n.questions.length) head.push('<' + COMPETENCY_Q + '> ' + n.questions.map(question('cq')).join(' ,\n        '));
     n.audience.forEach(function (a) {
       var p = mint('post', a.role + (a.area ? ' ' + a.area : '')), u = a.area ? mint('unit', a.area) : '';
       if (posts.indexOf(p) >= 0) return;
@@ -4768,7 +4939,8 @@ var GF = (function () {
      The chosen databases' reasoning schemas become models; mappings come from the catalog where it
      holds them and from each remaining virtual graph directly, so none is missed. Requests go one at a
      time. io: { get(path, accept) → promise of text, query(db, sparql) → promise of rows,
-     progress(text, bad), why(error) → words }. opts: { dbs, allDbs, catalogDb }.
+     progress(text, bad), why(error) → words, post(path, body, accept, contentType) optional }. opts: { dbs,
+     allDbs, catalogDb, endpoint, meta (readSourceMeta's options, or false to skip table metadata) }.
      Resolves to the catalog (with its deployment history), or rejects when nothing was found. */
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
   function readServer(io, opts) {
@@ -4825,7 +4997,13 @@ var GF = (function () {
       var nm = cat.components.filter(function (x) { return x.kind === 'mapping'; }).length;
       io.progress('Read ' + plural(cat.models.length, 'model') + ' and ' + plural(nm, 'mapping block') + (cat.notes.unclassedMappings ? '. ' + plural(cat.notes.unclassedMappings, 'mapping block') + ' create data with no class and are not listed.' : '.'));
       if (cat.notes.emptySchemas.length) io.progress(plural(cat.notes.emptySchemas.length, 'reasoning schema') + ' name graphs that are empty, or that this sign-in cannot read, so they are not listed: ' + cat.notes.emptySchemas.join(', '));
-      return cat;
+      return readStoredQueries(io).then(function (sq) {
+        cat.storedQueries = sq.list.map(function (q) { return Object.assign({ server: opts.endpoint || '' }, q); });
+        cat.storedQueryErrors = sq.error ? [sq.error] : [];
+        io.progress(sq.error ? 'Stored queries could not be listed: ' + sq.error : sq.list.length + ' stored ' + (sq.list.length === 1 ? 'query' : 'queries') + ' on the server', !!sq.error);
+        if (opts.meta === false) return cat;
+        return readSourceMeta(io, cat, opts.meta || {}).then(function (sm) { cat.sourceMeta = sm; return cat; });
+      });
     });
   }
   /* Catalog rows for the chosen databases only: first list which catalog graphs hold virtual graphs
@@ -5010,6 +5188,9 @@ var GF = (function () {
       var cc = Object.assign({}, c, { model: mid }); out.components.push(cc); if (cc.iri) have[cc.iri] = cc;
     });
     Object.assign(out.dataSources, add.dataSources || {});
+    out.sourceMeta = Object.assign({}, base.sourceMeta || {}, add.sourceMeta || {});
+    out.storedQueries = (base.storedQueries || []).concat(add.storedQueries || []);
+    out.storedQueryErrors = (base.storedQueryErrors || []).concat(add.storedQueryErrors || []);
     return out;
   }
 
@@ -5685,6 +5866,292 @@ var GF = (function () {
     return out;
   }
 
+  /* ------------------------------------------------------------------ Source metadata
+     What the source systems say about the tables mapping blocks read: every column in its order (from
+     the table metadata Stardog keeps for a data source, or, for a table missing from it, from a
+     zero-row query on the table), and the unique keys, foreign keys and functional dependencies
+     declared on the data source and its virtual graphs. Kept per data source as read:
+       { ds, readAt, via 'server'|'sample', tables[{name, schema, catalog, via 'metadata'|'probe',
+         props{}, columns[{name, pos, props{}}]}], keyOptions[{option, text, from}],
+         otherTables[names], missing[names], problems[text] }
+     Tables kept in full: the ones mapping blocks read, and the ones their foreign keys point to or
+     come from; the rest of the source by name only. Key-set text is kept as written and parsed when
+     shown, so nothing is lost to the parser. Every request goes one at a time. */
+  var KEY_OPTION = /\.(key|dependency)\.sets$/, META_MAX_TEXT = 30000000, META_MAX_PROBES = 25, META_MAX_OTHER = 2000;
+  function tableParts(name) {
+    var p = String(name || '').replace(/[`"\[\]]/g, '').split('.').map(function (x) { return x.trim(); }).filter(Boolean);
+    return { table: (p.pop() || '').toLowerCase(), schema: (p.pop() || '').toLowerCase() };
+  }
+  /* "crm.customers", "CUSTOMERS" and "\"crm\".\"customers\"" name one table; two different schemas do not. */
+  function sameTable(a, b) {
+    var x = tableParts(a), y = tableParts(b);
+    return !!x.table && x.table === y.table && (!x.schema || !y.schema || x.schema === y.schema);
+  }
+  function metaTableName(t) { return (t.schema ? t.schema + '.' : '') + t.name; }
+  function findMetaTable(meta, name) { return ((meta && meta.tables) || []).filter(function (t) { return sameTable(metaTableName(t), name); })[0] || null; }
+  function splitColRef(ref) { var s = String(ref || '').trim(), k = s.lastIndexOf('.'); return k > 0 && k < s.length - 1 && !/[\s()]/.test(s) ? { table: s.slice(0, k), col: s.slice(k + 1) } : null; }
+  function parenGroups(text) { var out = [], re = /\(([^()]*)\)/g, m; while ((m = re.exec(text))) out.push(m[1]); return out; }
+  /* Key-set option text as Stardog reads it:
+       unique.key.sets             (t.a), (t.b, t.c)
+       foreign.key.sets            (t.a -> u.b), (t.a, t.b -> u.c, u.d), (t.a -> u.b, t.c -> u.d); also t(a) -> u(b)
+       functional.dependency.sets  (t.a -> t.b, t.c)
+     → { unique[{table, cols}], foreign[{table, cols, refTable, refCols}], fds[{table, det, dep}], bad[entry text] } */
+  function parseKeySets(option, text) {
+    var out = { unique: [], foreign: [], fds: [], bad: [] }, t = String(text || '').replace(/\\\s*\n/g, ' ');
+    var refs = function (s) { return s.split(',').map(splitColRef); };
+    var ok = function (list) { return list.length && list.every(Boolean) && list.every(function (r) { return r.table === list[0].table; }); };
+    var cols = function (list) { return list.map(function (r) { return r.col; }); };
+    if (/^unique\./.test(option)) {
+      parenGroups(t).forEach(function (g) {
+        var by = {}, order = [];
+        refs(g).forEach(function (r) { if (!r) return; if (!by[r.table]) { by[r.table] = []; order.push(r.table); } by[r.table].push(r.col); });
+        if (!order.length) out.bad.push('(' + g + ')');
+        order.forEach(function (tb) { out.unique.push({ table: tb, cols: by[tb] }); });
+      });
+    } else if (/^foreign\./.test(option)) {
+      var old = /([\w.$-]+)\s*\(([^()]+)\)\s*(?:->|→)\s*([\w.$-]+)\s*\(([^()]+)\)/g, m, any = false;
+      while ((m = old.exec(t))) {
+        any = true;
+        var a = m[2].split(',').map(function (s) { return s.trim(); }), b = m[4].split(',').map(function (s) { return s.trim(); });
+        if (a.length === b.length) out.foreign.push({ table: m[1], cols: a, refTable: m[3], refCols: b }); else out.bad.push(m[0]);
+      }
+      if (!any) parenGroups(t).forEach(function (g) {
+        var sides = g.split('->');
+        if (sides.length === 2) {
+          var l = refs(sides[0]), r = refs(sides[1]);
+          if (ok(l) && ok(r) && l.length === r.length) out.foreign.push({ table: l[0].table, cols: cols(l), refTable: r[0].table, refCols: cols(r) });
+          else out.bad.push('(' + g + ')');
+          return;
+        }
+        // one "t.a -> u.b" pair per comma-separated part
+        var pairs = g.split(',').map(function (seg) { var p = seg.split('->'); return p.length === 2 ? [splitColRef(p[0]), splitColRef(p[1])] : null; });
+        if (pairs.every(function (p) { return p && p[0] && p[1]; }) && ok(pairs.map(function (p) { return p[0]; })) && ok(pairs.map(function (p) { return p[1]; })))
+          out.foreign.push({ table: pairs[0][0].table, cols: pairs.map(function (p) { return p[0].col; }), refTable: pairs[0][1].table, refCols: pairs.map(function (p) { return p[1].col; }) });
+        else out.bad.push('(' + g + ')');
+      });
+    } else if (/^functional\./.test(option)) {
+      parenGroups(t).forEach(function (g) {
+        var sides = g.split('->'), l = sides.length === 2 ? refs(sides[0]) : [], r = sides.length === 2 ? refs(sides[1]) : [];
+        if (ok(l) && ok(r) && l[0].table === r[0].table) out.fds.push({ table: l[0].table, det: cols(l), dep: cols(r) });
+        else out.bad.push('(' + g + ')');
+      });
+    }
+    return out;
+  }
+  /* GET /admin/data_sources/{name}/metadata: the table metadata Stardog keeps for a source, as Turtle,
+     every table at once. Read by the shape of the statements rather than a fixed list of predicates:
+     a table is a resource with a tableName, a column one with a columnName (and its
+     columnOrdinalPosition); every other statement about either is kept as a property, by its local name. */
+  function parseTableMetadata(text) {
+    var by = {}, isCol = {}, isTab = {};
+    parseTurtle(text).forEach(function (x) {
+      (by[x.s] = by[x.s] || []).push(x);
+      var ln = localName(x.p);
+      if (ln === 'columnName') isCol[x.s] = 1;
+      if (ln === 'tableName') isTab[x.s] = 1;
+    });
+    var NAMED = { columnName: 1, columnOrdinalPosition: 1, tableName: 1, schema: 1, catalog: 1 };
+    var val = function (x) { return x.lit ? String(x.o) : localName(x.o); };
+    var first = function (s, ln) { var t = (by[s] || []).filter(function (x) { return localName(x.p) === ln; })[0]; return t ? val(t) : ''; };
+    var props = function (s) {
+      var o = {};
+      (by[s] || []).forEach(function (x) {
+        var ln = localName(x.p);
+        if (NAMED[ln] || x.p === RDF_TYPE || isCol[x.o] || isTab[x.o]) return;
+        o[ln] = o[ln] ? o[ln] + ', ' + val(x) : val(x);
+      });
+      return o;
+    };
+    var column = function (s) { return { name: first(s, 'columnName'), pos: parseInt(first(s, 'columnOrdinalPosition'), 10) || 0, props: props(s) }; };
+    var owned = {}, tables = Object.keys(isTab).map(function (s) {
+      var cs = (by[s] || []).filter(function (x) { return isCol[x.o]; }).map(function (x) { owned[x.o] = 1; return column(x.o); });
+      return { name: first(s, 'tableName'), schema: first(s, 'schema'), catalog: first(s, 'catalog'), via: 'metadata', props: props(s), columns: cs };
+    });
+    // a column no table statement points to: its table is the next-to-last part of its identifier (catalog\schema\table\column)
+    Object.keys(isCol).forEach(function (s) {
+      if (owned[s]) return;
+      var id = s; try { id = decodeURIComponent(s); } catch (e) {}
+      var p = id.split('\\'); if (p.length < 2) return;
+      var tn = p[p.length - 2].replace(/^.*[#/:]/, ''), sc = p.length > 2 ? p[p.length - 3].replace(/^.*[#/:]/, '') : '';
+      var t = tables.filter(function (x) { return x.name.toLowerCase() === tn.toLowerCase() && (!sc || !x.schema || x.schema.toLowerCase() === sc.toLowerCase()); })[0];
+      if (!t) tables.push(t = { name: tn, schema: sc, catalog: '', via: 'metadata', props: {}, columns: [] });
+      t.columns.push(column(s));
+    });
+    tables.forEach(function (t) { t.columns.sort(function (a, b) { return (a.pos || 1e9) - (b.pos || 1e9) || a.name.localeCompare(b.name); }); });
+    return { tables: tables.filter(function (t) { return t.name; }) };
+  }
+  /* Column names in order from a data source query's answer ({mColumns: [{mName}] or {"0": {mName}}}). */
+  function sqlColumnNames(text) {
+    var j = JSON.parse(text), c = j && j.mColumns;
+    var list = Array.isArray(c) ? c : c && typeof c === 'object' ? Object.keys(c).sort(function (a, b) { return a - b; }).map(function (k) { return c[k]; }) : [];
+    return list.map(function (x) { return typeof x === 'string' ? x : String((x && (x.mName || x.name)) || ''); }).filter(Boolean);
+  }
+  /* Per data source, the tables its mapping blocks read (through a virtual graph, not loaded files) and the virtual graphs. */
+  function mappedTables(cat) {
+    var out = {};
+    (cat.components || []).forEach(function (c) {
+      if (c.kind !== 'mapping' || !c.dataSource || (c.via && c.via !== 'vg')) return;
+      var s = out[c.dataSource] = out[c.dataSource] || { tables: [], vgs: [] };
+      var tb = bareCols(c.table || (/\bFROM\s+([\w."`\[\]]+)/i.exec(c.sql || '') || [])[1] || '');
+      if (tb && !s.tables.some(function (x) { return sameTable(x, tb); })) s.tables.push(tb);
+      if (c.vg && s.vgs.indexOf(c.vg) < 0) s.vgs.push(c.vg);
+    });
+    return out;
+  }
+  function metaCovers(meta, tables) {
+    return !!meta && tables.every(function (tb) { return findMetaTable(meta, tb) || (meta.missing || []).some(function (x) { return sameTable(x, tb); }); });
+  }
+  /* Read the metadata of every data source the catalog's mapping blocks read, or only opts.only (a
+     catalog data source key). opts: { cached(name) → meta or null, store(name, meta), force (read even
+     when cached metadata covers every table), refreshFirst (ask Stardog to re-read the source's tables
+     first: POST …/refresh_metadata, needs io.post), cancelled() → true to stop between requests, now() }.
+     io: readServer's, plus post(path, body, accept, contentType) for the zero-row query (and the
+     refresh); without post, tables missing from the metadata are listed as missing. Resolves to the
+     catalog's sourceMeta with the sources read replaced; a source that fails keeps what it had. */
+  function readSourceMeta(io, cat, opts) {
+    opts = opts || {};
+    var enc = encodeURIComponent, why = io.why || function (e) { return String(e && e.message || e); };
+    var now = opts.now || function () { return new Date().toISOString(); };
+    var want = mappedTables(cat), out = Object.assign({}, cat.sourceMeta || {}), chain = Promise.resolve(), reused = [];
+    Object.keys(want).filter(function (k) { return !opts.only || k === opts.only; }).forEach(function (k) {
+      var w = want[k], name = dsName(k), base = '/admin/data_sources/' + enc(name);
+      var have = !opts.force && opts.cached ? opts.cached(name) : null;
+      if (have && metaCovers(have, w.tables)) { out[k] = Object.assign({}, have, { ds: k }); reused.push(name); return; }
+      chain = chain.then(function () {
+        if (opts.cancelled && opts.cancelled()) return;
+        var meta = { ds: k, readAt: now(), via: 'server', tables: [], keyOptions: [], otherTables: [], missing: [], problems: [] }, all = [];
+        var keyOpts = function (o, from) {
+          Object.keys(o || {}).sort().forEach(function (op) {
+            var v = o[op]; if (!KEY_OPTION.test(op) || v == null || !String(v).trim()) return;
+            meta.keyOptions.push({ option: op, text: String(Array.isArray(v) ? v.join(', ') : v).trim(), from: from });
+          });
+        };
+        io.progress(name + ': reading what Stardog holds about its tables (' + plural(w.tables.length, 'table') + ' in use)');
+        var first = opts.refreshFirst && io.post ?
+          io.post(base + '/refresh_metadata', '', 'application/json').then(function () {}, function (e) { meta.problems.push('Stardog could not re-read the source’s tables first: ' + why(e)); }) : Promise.resolve();
+        return first.then(function () { return io.get(base + '/metadata', 'text/turtle'); }).then(function (txt) {
+          if (String(txt).length > META_MAX_TEXT) { meta.problems.push('Its table metadata is larger than ' + META_MAX_TEXT / 1e6 + ' MB and was not read; tables in use were looked up one by one instead.'); return; }
+          try { all = parseTableMetadata(txt).tables; } catch (e) { meta.problems.push('Its table metadata could not be read: ' + e.message); }
+        }, function (e) { meta.problems.push('Its table metadata could not be read: ' + why(e)); }).then(function () {
+          return io.get(base + '/options').then(function (t) { keyOpts(parseOptionsPayload(t), 'data source'); },
+            function (e) { meta.problems.push('Its options, where key sets are declared, could not be read: ' + why(e)); });
+        }).then(function () {
+          var vch = Promise.resolve();
+          w.vgs.forEach(function (vg) {
+            vch = vch.then(function () {
+              if (opts.cancelled && opts.cancelled()) return;
+              return io.get('/admin/virtual_graphs/' + enc(vg) + '/options').then(function (t) { keyOpts(parseOptionsPayload(t), 'virtual graph ' + vg); },
+                function (e) { meta.problems.push('The options of virtual graph ' + vg + ' could not be read: ' + why(e)); });
+            });
+          });
+          return vch;
+        }).then(function () {
+          // tables in use that the metadata does not describe: a query that returns no rows still names the columns in order
+          var lost = w.tables.filter(function (tb) { return !all.some(function (t) { return sameTable(metaTableName(t), tb); }); }), pch = Promise.resolve(), probed = 0;
+          lost.forEach(function (tb) {
+            pch = pch.then(function () {
+              if (!io.post || !/^[\w$.]+$/.test(tb) || probed >= META_MAX_PROBES || (opts.cancelled && opts.cancelled())) { meta.missing.push(tb); return; }
+              probed++;
+              return io.post(base + '/query', 'query=' + enc('SELECT * FROM ' + tb + ' WHERE 1=0'), 'application/json', 'application/x-www-form-urlencoded').then(function (t) {
+                var names = [], tp = tb.split('.');
+                try { names = sqlColumnNames(t); } catch (e) {}
+                if (!names.length) { meta.missing.push(tb); return; }
+                all.push({ name: tp.pop(), schema: tp.pop() || '', catalog: '', via: 'probe', props: {}, columns: names.map(function (n, i) { return { name: n, pos: i + 1, props: {} }; }) });
+              }, function (e) { meta.missing.push(tb); meta.problems.push('Table ' + tb + ' is not in the metadata, and a query for its columns failed: ' + why(e)); });
+            });
+          });
+          return pch.then(function () {
+            if (lost.length > META_MAX_PROBES) meta.problems.push(plural(lost.length - META_MAX_PROBES, 'more table') + ' in use are not in the metadata and were not looked up one by one.');
+          });
+        }).then(function () {
+          // keep tables in use and the ones their foreign keys reach, in full; the rest by name
+          var used = function (t) { return w.tables.some(function (tb) { return sameTable(metaTableName(t), tb); }); };
+          var reach = {};
+          meta.keyOptions.forEach(function (o) {
+            parseKeySets(o.option, o.text).foreign.forEach(function (f) {
+              var a = w.tables.some(function (tb) { return sameTable(f.table, tb); }), b = w.tables.some(function (tb) { return sameTable(f.refTable, tb); });
+              if (a) reach[f.refTable] = 1; if (b) reach[f.table] = 1;
+            });
+          });
+          all.forEach(function (t) {
+            if (used(t) || Object.keys(reach).some(function (r) { return sameTable(metaTableName(t), r); })) meta.tables.push(t);
+            else if (meta.otherTables.length < META_MAX_OTHER) meta.otherTables.push(metaTableName(t));
+          });
+          meta.otherTables.sort();
+          if (opts.cancelled && opts.cancelled()) { io.progress(name + ': stopped; what was read before is kept'); return; }
+          out[k] = meta;
+          if (opts.store) opts.store(name, meta);
+          var described = meta.tables.filter(used).length;
+          io.progress(name + ': ' + described + ' of ' + plural(w.tables.length, 'table') + ' in use described' + (meta.keyOptions.length ? ', ' + plural(meta.keyOptions.length, 'key-set option') : ', no key sets declared') +
+            (meta.missing.length ? '; not found: ' + meta.missing.join(', ') : ''), !!meta.missing.length);
+        }).catch(function (e) { io.progress(name + ': its table metadata could not be read — ' + why(e), true); });
+      });
+    });
+    if (reused.length) io.progress('Table metadata kept from an earlier read: ' + reused.join(', ') + ' (refresh a data source on its page to read it again)');
+    return chain.then(function () { return out; });
+  }
+  /* What is known about one table, for its page: the table as described, and the keys declared for it
+     (foreign keys both ways). ds: a catalog data source key; table: its name as a mapping block writes it. */
+  function tableMeta(ix, ds, table) {
+    var meta = (ix.sourceMeta || {})[ds] || null, keys = { unique: [], foreign: [], referencedBy: [], fds: [] };
+    if (meta && table) (meta.keyOptions || []).forEach(function (o) {
+      var k = parseKeySets(o.option, o.text), tag = function (x) { return Object.assign({ from: o.from }, x); };
+      k.unique.forEach(function (u) { if (sameTable(u.table, table)) keys.unique.push(tag(u)); });
+      k.foreign.forEach(function (f) { if (sameTable(f.table, table)) keys.foreign.push(tag(f)); if (sameTable(f.refTable, table)) keys.referencedBy.push(tag(f)); });
+      k.fds.forEach(function (f) { if (sameTable(f.table, table)) keys.fds.push(tag(f)); });
+    });
+    return { meta: meta, table: meta && table ? findMetaTable(meta, table) : null, keys: keys };
+  }
+  /* Every key-set entry of a source, parsed, with the entries Stardog could not read. */
+  function sourceKeySets(meta) {
+    var out = { unique: [], foreign: [], fds: [], bad: [] };
+    ((meta && meta.keyOptions) || []).forEach(function (o) {
+      var k = parseKeySets(o.option, o.text), tag = function (x) { return Object.assign({ from: o.from }, x); };
+      out.unique = out.unique.concat(k.unique.map(tag)); out.foreign = out.foreign.concat(k.foreign.map(tag)); out.fds = out.fds.concat(k.fds.map(tag));
+      out.bad = out.bad.concat(k.bad.map(function (b) { return { from: o.from, option: o.option, text: b }; }));
+    });
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ Stored queries
+     GET /admin/queries/stored: JSON ({queries: [{name, database, query, description, reasoning, creator}]}
+     or a bare list), or Turtle with one system:Query-<name> resource per query. → [{name, database, query,
+     description, reasoning, creator}], database '' when the query may run on any database ("*"). */
+  function parseStoredQueries(text) {
+    var list = [], s = String(text || '').trim();
+    var add = function (q) {
+      if (!q || !q.name) return;
+      list.push({ name: String(q.name), database: q.database === '*' ? '' : String(q.database || ''), query: String(q.query || ''), description: String(q.description || ''), reasoning: !!q.reasoning, creator: String(q.creator || '') });
+    };
+    if (/^[\[{]/.test(s)) {
+      var j = JSON.parse(s), items = Array.isArray(j) ? j : j.queries || j.storedQueries || j.results || [];
+      items.forEach(function (q) {
+        if (typeof q === 'string') add({ name: q });
+        else if (q) add({ name: q.name || q.queryName, database: q.database || q.db, query: q.query || q.queryString || q.sparql, description: q.description, reasoning: q.reasoning === true || q.reasoning === 'true', creator: q.creator });
+      });
+    } else if (s) {
+      var by = {};
+      parseTurtle(s).forEach(function (x) { (by[x.s] = by[x.s] || []).push(x); });
+      Object.keys(by).forEach(function (subj) {
+        var get = function (ln) { var t = by[subj].filter(function (x) { return localName(x.p) === ln; })[0]; return t ? String(t.o) : ''; };
+        var q = get('queryString') || get('query');
+        if (!q) return;
+        add({ name: get('queryName') || get('name') || decodeURIComponent(subj.replace(/^.*Query-/, '')), database: get('queryDatabase') || get('database'), query: q,
+          description: get('queryDescription') || get('description'), reasoning: /^(true|1)$/.test(get('reasoning')), creator: get('queryCreator') || get('creator') });
+      });
+    }
+    return list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  function readStoredQueries(io) {
+    var why = io.why || function (e) { return String(e && e.message || e); };
+    return io.get('/admin/queries/stored', 'application/json').then(function (t) { return { list: parseStoredQueries(t), error: '' }; },
+      function (e) { return { list: [], error: why(e) }; });
+  }
+  /* The stored queries a model names for a question, found among the ones read: [{name, found (or null)}]. */
+  function storedQueriesFor(ix, names) {
+    return (names || []).map(function (n) { return { name: n, found: (ix.storedQueries || []).filter(function (q) { return q.name === n; })[0] || null }; });
+  }
+
   /* ------------------------------------------------------------------ Readiness
      One score and a to-do list for the cart, from what the model and mappings themselves show (no
      status or owner data is expected). Each check: { id, ok, frac, weight, todo[{iri, act}] }. */
@@ -5776,7 +6243,8 @@ var GF = (function () {
     if (p.blocks && typeof p.blocks === 'object') out.blocks = { fill: p.blocks.fill !== false, whole: !!p.blocks.whole, skip: arr(p.blocks.skip).map(String) };
     if (p.notes && typeof p.notes === 'object') {
       var str = function (v) { return Array.isArray(v) ? v.map(String).join('\n') : String(v || ''); };
-      out.notes = { purpose: str(p.notes.purpose), useCases: str(p.notes.useCases), business: str(p.notes.business), questions: str(p.notes.questions),
+      var qrows = function (v) { var r = questionRows(v).filter(function (x) { return x.text || x.query; }); return r.length ? r : [{ text: '', query: '' }]; };
+      out.notes = { purpose: str(p.notes.purpose), useCases: str(p.notes.useCases), business: qrows(p.notes.business), questions: qrows(p.notes.questions),
         audience: arr(p.notes.audience).filter(function (a) { return a && typeof a === 'object'; }).map(function (a) { return { role: String(a.role || ''), area: String(a.area || ''), use: String(a.use || '') }; }) };
       if (!out.notes.audience.length) out.notes.audience = [{ role: '', area: '', use: '' }];
     }
@@ -5828,7 +6296,12 @@ var GF = (function () {
     if (man.simulated) h.push('<p class="note">This guide was produced from a rehearsal: nothing has been deployed yet.</p>');
     var nn = cleanNotes(t.notes);
     if (!notesEmpty(nn)) {
-      var gl = function (title, items) { return items.length ? '<h3>' + esc(title) + '</h3><ul>' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; };
+      var gl = function (title, items) {
+        return items.length ? '<h3>' + esc(title) + '</h3><ul>' + items.map(function (x) {
+          var sq = nn.queries[x] || [];
+          return '<li>' + esc(x) + (sq.length ? ' <span class="def">(answered by the stored ' + (sq.length === 1 ? 'query' : 'queries') + ' <code>' + sq.map(esc).join('</code>, <code>') + '</code>)</span>' : '') + '</li>';
+        }).join('') + '</ul>' : '';
+      };
       h.push('<h2>What it is for</h2>' + (nn.purpose ? '<p style="white-space:pre-wrap">' + esc(nn.purpose) + '</p>' : '') + gl('Use cases', nn.useCases) + gl('Business questions', nn.business) + gl('Competency questions', nn.questions) +
         (nn.audience.length ? '<h3>Who uses it</h3><table><tr><th>Role</th><th>Team</th><th>What they use it for</th></tr>' + nn.audience.map(function (a) { return '<tr><td>' + esc(a.role) + '</td><td>' + esc(a.area) + '</td><td>' + esc(a.use) + '</td></tr>'; }).join('') + '</table>' : ''));
     }
@@ -5875,7 +6348,7 @@ var GF = (function () {
     expand: expand, compact: compact, localName: localName, buildIndex: buildIndex, get: get, pnOf: pnOf, isModelElement: isModelElement,
     search: search, facetCounts: facetCounts, sourcesFor: sourcesFor,
     needsOf: needsOf, withNeeds: withNeeds, related: related, superClosure: superClosure, subClosure: subClosure,
-    templateKeys: templateKeys, identityReview: identityReview, vgsJoining: vgsJoining, fogGraph: fogGraph, mostUsedClass: mostUsedClass, separateBoxes: separateBoxes, layoutGraph: layoutGraph,
+    templateKeys: templateKeys, identityReview: identityReview, vgsJoining: vgsJoining, fogGraph: fogGraph, mostUsedClass: mostUsedClass, separateBoxes: separateBoxes, layoutGraph: layoutGraph, nameSpots: nameSpots,
     parseOptionsPayload: parseOptionsPayload, parseSchemas: parseSchemas, parseNamespacesPayload: parseNamespacesPayload, bindingsToRows: bindingsToRows,
     modelQuery: modelQuery, modelFromTriples: modelFromTriples, catalogQuery: catalogQuery, mappingsFromCatalog: mappingsFromCatalog, liveCatalog: liveCatalog,
     designerToCatalog: designerToCatalog, mergeCatalog: mergeCatalog, fullTemplate: fullTemplate,
@@ -5890,7 +6363,9 @@ var GF = (function () {
     parseTurtle: parseTurtle, useCaseNotes: useCaseNotes, cleanNotes: cleanNotes, notesEmpty: notesEmpty, notesTurtle: notesTurtle, r2rmlRows: r2rmlRows, commentsOf: commentsOf, mappingPlan: mappingPlan, readServer: readServer, stepRequest: stepRequest,
     dataSourceDetails: dataSourceDetails, DEFAULT_SCHEMA_GRAPH: DEFAULT_SCHEMA_GRAPH, vgNames: vgNames, ruleTerms: ruleTerms, rulePrefixes: rulePrefixes, fromFile: fromFile,
     readiness: readiness, libraryHealth: libraryHealth, trustOf: trustOf, makeProject: makeProject, readProject: readProject, PROJECT_FORMAT: PROJECT_FORMAT,
-    toSrs: toSrs
+    toSrs: toSrs, parseKeySets: parseKeySets, parseTableMetadata: parseTableMetadata, sqlColumnNames: sqlColumnNames, readSourceMeta: readSourceMeta, tableMeta: tableMeta,
+    sourceKeySets: sourceKeySets, sameTable: sameTable, metaTableName: metaTableName, mappedTables: mappedTables, parseStoredQueries: parseStoredQueries,
+    readStoredQueries: readStoredQueries, storedQueriesFor: storedQueriesFor, questionRows: questionRows
   };
 })();
 </script>
@@ -7475,8 +7950,10 @@ var SDX = (function () {
 /* Core test cases. Run headless with `node tests/selftest.mjs`, or in the page with ?selftest=1
    (which adds UI checks). Each case: { name, run(t) } where t.ok(cond, detailOnFail). */
 var GF_TESTS = (function () {
-  var cases = [];
+  var cases = [], asyncCases = [];
   function test(name, run) { cases.push({ name: name, run: run }); }
+  // a case whose run(t) returns a promise; run headless by tests/selftest.mjs (GF_TESTS.runAsync)
+  function testAsync(name, run) { asyncCases.push({ name: name, run: run }); }
   function ix() { return GF.buildIndex(GF_DEMO); }
   function X(i, pn) { return GF.expand(pn, i.prefixes); }
 
@@ -7683,6 +8160,15 @@ var GF_TESTS = (function () {
     t.ok(!bad.length, 'overlapping: ' + bad.slice(0, 4).join(', '));
     t.ok(pos.n0.x === keep.x && pos.n0.y === keep.y, 'the node already on screen moved');
   });
+  test('layout: the names of links between the same two classes do not lie on each other', function (t) {
+    var boxes = [{ w: 110, h: 45 }, { w: 110, h: 45 }], bad = [];
+    [[200, 0], [0, 150], [130, 130]].forEach(function (d) { [2, 3].forEach(function (cnt) {
+      var links = []; for (var k = 0; k < cnt; k++) links.push(k % 2 ? [1, 0, 1, 56] : [0, 1, 1, 56]);
+      var sp = GF.nameSpots([{ x: 0, y: 0 }, { x: d[0], y: d[1] }], boxes, links, { midNames: 16 });
+      for (var i = 0; i < cnt; i++) for (var j = i + 1; j < cnt; j++) if (!sp[i] || !sp[j] || (Math.abs(sp[i].x - sp[j].x) < 56 && Math.abs(sp[i].y - sp[j].y) < 16)) bad.push(d + ':' + cnt);
+    }); });
+    t.ok(!bad.length, 'names on each other: ' + bad.join(' '));
+  });
   test('layout: Tidy Mycelium places every class apart, the same way twice, and keeps what is drawn', function (t) {
     var i = ix(), cls = i.list.filter(function (c) { return c.kind === 'class'; }), nodes = cls.map(function (c, k) { return { id: c.iri, w: 110 + (k % 3) * 40, h: 45 + (k % 4) * 30 }; }), edges = [];
     cls.forEach(function (c) { c.superClasses.forEach(function (s) { edges.push({ from: c.iri, to: s, kind: 'sub' }); }); });
@@ -7731,6 +8217,167 @@ var GF_TESTS = (function () {
     t.ok(plan.steps.some(function (x) { return /<urn:graph-shop:purpose> "Find late orders/.test(x.body || '') && /org:postIn/.test(x.body || ''); }), 'checkout does not write the notes into the model');
     var g = GF.guideHtml(i2, GF.buildManifest(i2, cart, target, { id: 't1', when: '2026-11-19', who: 'Ana', simulated: true }));
     t.ok(g.indexOf('What it is for') >= 0 && g.indexOf('Daily review') >= 0, 'the guide leaves out what the model is for');
+  });
+  test('source metadata: key-set text in every form Stardog reads', function (t) {
+    var u = GF.parseKeySets('unique.key.sets', '(crm.customers.customer_id), (crm.lines.order_id, crm.lines.line_no), (oops)');
+    t.ok(u.unique.length === 2 && u.unique[1].table === 'crm.lines' && u.unique[1].cols.join() === 'order_id,line_no', 'unique ' + JSON.stringify(u.unique));
+    t.ok(u.bad.length === 1 && u.bad[0] === '(oops)', 'an unreadable unique key is not reported: ' + JSON.stringify(u.bad));
+    var f = GF.parseKeySets('foreign.key.sets', '(crm.orders.customer_id -> crm.customers.customer_id), (crm.lines.order_id, crm.lines.line_no -> crm.ship.order_id, crm.ship.line_no), (crm.a.x -> crm.b.x, crm.a.y -> crm.b.y), (crm.a.x -> crm.b.x, crm.b.y)');
+    t.ok(f.foreign.length === 3 && f.foreign[0].refTable === 'crm.customers' && f.foreign[1].cols.length === 2 && f.foreign[2].refCols.join() === 'x,y', 'foreign ' + JSON.stringify(f.foreign));
+    t.ok(f.bad.length === 1, 'a foreign key with uneven sides is not reported');
+    var old = GF.parseKeySets('foreign.key.sets', 'crm.orders(customer_id) -> crm.customers(customer_id)');
+    t.ok(old.foreign.length === 1 && old.foreign[0].table === 'crm.orders' && old.foreign[0].refCols[0] === 'customer_id', 'older form ' + JSON.stringify(old.foreign));
+    var d = GF.parseKeySets('functional.dependency.sets', '(APP.ROLES.MOVIE_ID->APP.ROLES.TITLE,APP.ROLES.RELEASE_YEAR), (APP.A.X->APP.B.Y)');
+    t.ok(d.fds.length === 1 && d.fds[0].table === 'APP.ROLES' && d.fds[0].dep.length === 2 && d.bad.length === 1, 'dependencies ' + JSON.stringify(d));
+    t.ok(GF.sameTable('"crm"."customers"', 'CRM.CUSTOMERS') && GF.sameTable('customers', 'crm.customers') && !GF.sameTable('crm.customers', 'erp.customers'), 'table names compared wrongly');
+  });
+  test('source metadata: every sample table is described, and every column a sample block reads is in it', function (t) {
+    var i = ix(), inv = GF.dataInventory(i), bad = [];
+    inv.tables.forEach(function (tb) {
+      var tm = GF.tableMeta(i, tb.ds, tb.table);
+      if (!tm.table) { bad.push(tb.key + ': no metadata'); return; }
+      var names = tm.table.columns.map(function (c) { return c.name.toLowerCase(); });
+      tb.columns.forEach(function (c) { if (c.roles.indexOf('computed') < 0 && names.indexOf(c.col.toLowerCase()) < 0) bad.push(tb.key + '.' + c.col); });
+      if (tm.table.columns.some(function (c, k) { return c.pos !== k + 1; })) bad.push(tb.key + ': columns out of order');
+    });
+    t.ok(!bad.length, 'sample metadata out of step with the mapping blocks: ' + bad.join(', '));
+    var cust = GF.tableMeta(i, 'crm_postgres', 'crm.customers');
+    t.ok(cust.keys.unique.length === 1 && cust.keys.referencedBy.length === 2 && cust.keys.foreign.length === 1, 'crm.customers keys ' + JSON.stringify(cust.keys));
+    var ship = GF.tableMeta(i, 'wms_snowflake', 'wms.shipments');
+    t.ok(ship.keys.foreign.length === 2 && ship.keys.foreign.every(function (k) { return k.from === 'virtual graph scm_wms'; }), 'keys declared on a virtual graph lose where they came from');
+    t.ok(GF.sourceKeySets(i.sourceMeta.erp_oracle).bad.length === 0, 'a sample key set does not parse');
+  });
+  test('source metadata: a table metadata answer read by its shape', function (t) {
+    var r = GF.parseTableMetadata(META_TTL).tables, by = {};
+    r.forEach(function (x) { by[x.schema + '.' + x.name] = x; });
+    var c = by['crm.customers'];
+    t.ok(c && c.columns.map(function (x) { return x.pos + x.name; }).join() === '1customer_id,2full_name,3segment', 'customers ' + JSON.stringify(c && c.columns));
+    t.ok(c && c.columns[0].props.columnType === 'int4' && c.columns[0].props.nullable === 'false' && c.props.tableType === 'TABLE' && c.catalog === 'shop', 'properties lost: ' + JSON.stringify(c));
+    var o = by['crm.orders'];
+    t.ok(o && o.columns.map(function (x) { return x.name; }).join() === 'order_id,customer_id', 'columns no table points to: ' + JSON.stringify(o && o.columns));
+    t.ok(GF.sqlColumnNames('{"mColumns":[{"mName":"b"},{"mName":"a"}],"mRows":[]}').join() === 'b,a' && GF.sqlColumnNames('{"mColumns":{"1":{"mName":"y"},"0":{"mName":"x"}}}').join() === 'x,y', 'query column order');
+  });
+  // shaped like the server's answer (resources with tableName / columnName / columnOrdinalPosition); the
+  // namespaces are stand-ins, since the reader goes by local names
+  var META_TTL = [
+    '@prefix qt: <http://registry.example.com/jdbcDataSource/table/> .',
+    '@prefix tblmd: <http://registry.example.com/jdbcDataSource/tableMetadata/> .',
+    '@prefix col: <http://registry.example.com/jdbcDataSource/tableMetadata/column/> .',
+    '@prefix coldef: <http://registry.example.com/jdbcDataSource/columnDef/> .',
+    '@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .',
+    'tblmd:t1 a tblmd:Table ; qt:tableName "customers" ; qt:schema "crm" ; qt:catalog "shop" ; qt:tableType "TABLE" ; tblmd:column coldef:c3, coldef:c1, coldef:c2 .',
+    'coldef:c1 col:columnName "customer_id" ; col:columnOrdinalPosition 1 ; col:columnType "int4" ; col:nullable false .',
+    'coldef:c2 col:columnName "full_name" ; col:columnOrdinalPosition 2 ; col:columnType "text" .',
+    'coldef:c3 col:columnName "segment" ; col:columnOrdinalPosition 3 .',
+    'tblmd:t2 qt:tableName "orders" ; qt:schema "crm" .',
+    'coldef:shop%5Ccrm%5Corders%5Ccustomer_id col:columnName "customer_id" ; col:columnOrdinalPosition 2 .',
+    'coldef:shop%5Ccrm%5Corders%5Corder_id col:columnName "order_id" ; col:columnOrdinalPosition 1 .',
+    'tblmd:t3 qt:tableName "audit_log" ; qt:schema "crm" .',
+    'tblmd:t4 qt:tableName "regions" ; qt:schema "ref" .'
+  ].join('\n');
+  // a server that answers from a table of paths; anything else is a 404. Every request is logged.
+  function metaServer(answers, log) {
+    function ask(method, path, body) {
+      log.push(method + ' ' + path + (body ? ' ' + decodeURIComponent(String(body).replace(/^query=/, '')) : ''));
+      var a = answers[method + ' ' + path];
+      if (typeof a === 'function') a = a(body);
+      return a instanceof Error ? Promise.reject(a) : a == null ? Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 })) : Promise.resolve(a);
+    }
+    return { get: function (p) { return ask('GET', p); }, post: function (p, b) { return ask('POST', p, b); }, progress: function (x, bad) { log.push((bad ? '! ' : '- ') + x); }, why: function (e) { return e.message; } };
+  }
+  var META_DS = 'tag:stardog:api:catalog:data-source://shop_pg';
+  function metaCatalog() {
+    var m = function (table, sql) { return { kind: 'mapping', dataSource: META_DS, via: 'vg', vg: 'shop_vg', table: table || '', sql: sql || '' }; };
+    return { components: [m('crm.customers'), m('crm.orders'), m('', 'SELECT return_id, order_id FROM crm.returns'), { kind: 'mapping', dataSource: 'urn:loaded', via: 'graph', table: 'x' }] };
+  }
+  function metaAnswers() {
+    return {
+      'GET /admin/data_sources/shop_pg/metadata': META_TTL,
+      'GET /admin/data_sources/shop_pg/options': JSON.stringify({ 'jdbc.url': 'jdbc:postgresql://db/shop', 'jdbc.password': 'not-kept', 'unique.key.sets': '(crm.customers.customer_id), (crm.orders.order_id)',
+        'foreign.key.sets': '(crm.orders.customer_id -> crm.customers.customer_id), (crm.customers.region -> ref.regions.code)' }),
+      'GET /admin/virtual_graphs/shop_vg/options': JSON.stringify({ options: { 'functional.dependency.sets': '(crm.customers.customer_id -> crm.customers.segment)' } }),
+      'POST /admin/data_sources/shop_pg/query': function (body) { return /crm\.returns/.test(decodeURIComponent(body)) ? JSON.stringify({ mColumns: [{ mName: 'return_id' }, { mName: 'order_id' }, { mName: 'reason' }], mRows: [] }) : null; }
+    };
+  }
+  testAsync('source metadata: read once per data source, kept, and read again only when asked', function (t) {
+    var log = [], stored = {}, cat = metaCatalog();
+    var opts = { now: function () { return '2026-11-23T10:00:00Z'; }, store: function (n, m) { stored[n] = JSON.parse(JSON.stringify(m)); }, cached: function (n) { return stored[n] || null; } };
+    return GF.readSourceMeta(metaServer(metaAnswers(), log), cat, opts).then(function (sm) {
+      var m = sm[META_DS], names = m ? m.tables.map(GF.metaTableName).sort().join() : '';
+      t.ok(names === 'crm.customers,crm.orders,crm.returns,ref.regions', 'tables kept in full: ' + names);
+      t.ok(m && m.otherTables.join() === 'crm.audit_log', 'tables not in use: ' + JSON.stringify(m && m.otherTables));
+      var ret = m && m.tables.filter(function (x) { return x.name === 'returns'; })[0];
+      t.ok(ret && ret.via === 'probe' && ret.columns.map(function (c) { return c.pos + c.name; }).join() === '1return_id,2order_id,3reason', 'a table missing from the metadata: ' + JSON.stringify(ret));
+      t.ok(log.some(function (l) { return l === 'POST /admin/data_sources/shop_pg/query SELECT * FROM crm.returns WHERE 1=0'; }), 'the zero-row query was not used');
+      t.ok(m && m.keyOptions.length === 3 && m.keyOptions.filter(function (k) { return k.from === 'virtual graph shop_vg'; }).length === 1, 'key options ' + JSON.stringify(m && m.keyOptions));
+      t.ok(JSON.stringify(sm).indexOf('not-kept') < 0 && JSON.stringify(sm).indexOf('jdbc.url') < 0, 'a data source option other than key sets was kept');
+      t.ok(!log.some(function (l) { return /urn:loaded|data_sources\/x/.test(l); }), 'a loaded file was looked up as a data source');
+      t.ok(stored.shop_pg && stored.shop_pg.readAt === '2026-11-23T10:00:00Z', 'not stored for next time');
+      var n = log.length;
+      return GF.readSourceMeta(metaServer(metaAnswers(), log), cat, opts).then(function (again) {
+        t.ok(!log.slice(n).some(function (l) { return /^(GET|POST) /.test(l); }) && again[META_DS] && again[META_DS].tables.length === 4, 'read again although it was kept: ' + log.slice(n).join(' | '));
+        var k = log.length;
+        return GF.readSourceMeta(metaServer(metaAnswers(), log), cat, Object.assign({}, opts, { force: true, refreshFirst: true, only: META_DS })).then(function () {
+          var asked = log.slice(k).filter(function (l) { return /^(GET|POST) /.test(l); });
+          t.ok(asked[0] === 'POST /admin/data_sources/shop_pg/refresh_metadata' && asked.length >= 4, 'a refresh did not read the source again: ' + asked.join(' | '));
+        });
+      });
+    });
+  });
+  testAsync('source metadata: an answer that cannot be read is reported, and the read goes on', function (t) {
+    var log = [], a = metaAnswers();
+    a['GET /admin/data_sources/shop_pg/metadata'] = 'this is { not turtle';
+    a['GET /admin/data_sources/shop_pg/options'] = Object.assign(new Error('HTTP 403'), { status: 403 });
+    delete a['POST /admin/data_sources/shop_pg/query'];
+    return GF.readSourceMeta(metaServer(a, log), metaCatalog(), {}).then(function (sm) {
+      var m = sm[META_DS];
+      t.ok(m && m.problems.length >= 3 && m.missing.length === 3, 'problems ' + JSON.stringify(m && [m.problems, m.missing]));
+      t.ok(m && m.keyOptions.length === 1, 'the virtual graph’s key sets were not read after the source’s failed');
+    });
+  });
+  test('stored queries: listed as JSON or Turtle', function (t) {
+    var j = GF.parseStoredQueries(JSON.stringify({ queries: [{ name: 'late_orders', database: '*', query: 'SELECT * {}', reasoning: true, description: 'Late', creator: 'ana' }, { name: 'b', database: 'shop', query: 'ASK {}' }] }));
+    t.ok(j.length === 2 && j[1].name === 'late_orders' && j[1].database === '' && j[1].reasoning && j[0].database === 'shop', 'json ' + JSON.stringify(j));
+    var tt = GF.parseStoredQueries('@prefix system: <http://registry.example.com/system/> .\nsystem:Query-late%20orders system:queryString "SELECT ?o {}" ; system:queryDatabase "shop" .');
+    t.ok(tt.length === 1 && tt[0].name === 'late orders' && tt[0].query === 'SELECT ?o {}' && tt[0].database === 'shop', 'turtle ' + JSON.stringify(tt));
+  });
+  test('stored queries: each sample question names one the sample server holds', function (t) {
+    var i = ix(), seen = 0, bad = [];
+    i.modelOrder.forEach(function (id) {
+      var m = i.models[id], u = m.useCases;
+      m.questions.forEach(function (q) {
+        var named = (u.queries || {})[q.text] || [];
+        if (!q.stored) { if (named.length) bad.push(q.id + ' names one'); return; }
+        var f = GF.storedQueriesFor(i, named);
+        if (f.length !== 1 || !f[0].found || f[0].name !== q.stored || f[0].found.query.indexOf(q.sparql) < 0) bad.push(q.id); else seen++;
+      });
+    });
+    t.ok(!bad.length && seen >= 9, 'questions without their stored query: ' + bad.join(', ') + ' (' + seen + ' found)');
+    var core = i.models.core.useCases;
+    t.ok((core.queries['How many distinct organizations do we do business with?'] || [])[0] === 'core_count_organizations', 'a business question loses its stored query');
+  });
+  test('stored queries: named on the cart, written into the model, and read back', function (t) {
+    var notes = { purpose: 'Late orders', business: [{ text: 'Which suppliers are late?', query: 'late_suppliers' }, { text: '', query: '' }],
+      questions: [{ text: 'Which shipments are late?', query: 'late_shipments' }, { text: 'Which orders do they carry?', query: '' }, { text: 'Which shipments are late?', query: 'late_shipments_2' }] };
+    var n = GF.cleanNotes(notes);
+    t.ok(n.questions.length === 2 && n.queries['Which shipments are late?'].join() === 'late_shipments,late_shipments_2' && n.business.join() === 'Which suppliers are late?', 'tidied ' + JSON.stringify(n));
+    var ont = 'urn:models:late-orders:model', ttl = GF.toTurtle(ix(), [], { ontologyIri: ont, title: 'Late orders', notes: notes });
+    var by = {}; GF.parseTurtle(ttl).forEach(function (x) { (by[x.s] = by[x.s] || []).push(x); });
+    var u = GF.useCaseNotes(ont, function (s) { return by[s] || []; });
+    t.ok(u && u.questions.join('|') === 'Which shipments are late?|Which orders do they carry?' && u.business.join() === 'Which suppliers are late?', 'questions ' + JSON.stringify(u));
+    t.ok(u && Object.keys(u.queries).sort().join('|') === 'Which shipments are late?|Which suppliers are late?' && u.queries['Which shipments are late?'].join() === 'late_shipments,late_shipments_2' && u.queries['Which suppliers are late?'].join() === 'late_suppliers', 'stored queries ' + JSON.stringify(u && u.queries));
+    t.ok(ttl.indexOf('_:') < 0 && /<urn:models:late-orders:model:cq_which_shipments_are_late>/.test(ttl), 'question resources not minted under the model: ' + ttl);
+    var long = GF.cleanNotes({ questions: 'Which of our customers in the north region bought most last year? Which of our customers in the north region bought most last month?' });
+    var lt = GF.notesTurtle(ont, long).more.join('\n');
+    t.ok((lt.match(/rdfs:label/g) || []).length === 2 && /_2> rdfs:label/.test(lt), 'two questions with one long beginning share a name: ' + lt);
+    var p = GF.makeProject({ notes: notes });
+    t.ok(p.notes.questions.length === 3 && p.notes.questions[0].query === 'late_shipments' && GF.makeProject({ notes: { questions: 'A?\nB?' } }).notes.questions.length === 2, 'project file ' + JSON.stringify(p.notes));
+  });
+  test('stored queries and table metadata survive merging two catalogs', function (t) {
+    var a = { models: [], components: [], dataSources: {}, sourceMeta: { x: { ds: 'x' } }, storedQueries: [{ name: 'q1' }], storedQueryErrors: [] };
+    var b = { models: [], components: [], dataSources: {}, sourceMeta: { y: { ds: 'y' } }, storedQueries: [{ name: 'q2' }], storedQueryErrors: ['HTTP 404'] };
+    var m = GF.mergeCatalog(a, b), i = GF.buildIndex(m);
+    t.ok(Object.keys(i.sourceMeta).join() === 'x,y' && i.storedQueries.length === 2 && i.storedQueryErrors.length === 1, 'merged ' + JSON.stringify([i.sourceMeta, i.storedQueries]));
   });
   test('fog: classes a cart relationship needs are marked needed', function (t) {
     var i = ix(), f = GF.fogGraph(i, [X(i, 'c360:placedOrder')]);
@@ -8198,7 +8845,18 @@ var GF_TESTS = (function () {
     var failed = results.filter(function (r) { return r.status === 'fail'; }).length;
     return { ok: failed === 0, passed: results.length - failed, failed: failed, results: results };
   }
-  return { cases: cases, run: run };
+  function runAsync() {
+    var results = [], chain = Promise.resolve();
+    asyncCases.forEach(function (c) {
+      chain = chain.then(function () {
+        var fails = [], t = { ok: function (cond, detail) { if (!cond) fails.push(detail || 'failed'); } };
+        return Promise.resolve().then(function () { return c.run(t); }).catch(function (e) { fails.push('threw: ' + (e && e.stack || e)); })
+          .then(function () { results.push({ name: c.name, status: fails.length ? 'fail' : 'pass', detail: fails.join(' | ') }); });
+      });
+    });
+    return chain.then(function () { return results; });
+  }
+  return { cases: cases, run: run, asyncCases: asyncCases, runAsync: runAsync };
 })();
 </script>
 <script id="gf-ui">
@@ -8219,7 +8877,7 @@ var GF_TESTS = (function () {
   var S = {
     catalog: null, ix: null, cart: [], q: '', facets: { kinds: [], models: [], sources: [] }, sort: 'relevance',
     logs: [], consoleTab: 'action', debug: false, modelTab: {}, itemTab: null,
-    asm: { tab: 'ready', sel: null, title: '', notes: noNotes(), fill: true, whole: false, skip: [] }, graphs: {}, co: null,
+    asm: { tab: 'ready', sel: null, title: '', notes: noNotes(), fill: true, whole: false, skip: [] }, graphs: {}, co: null, metaBusy: {}, metaStopAll: false,
     source: null,        // 'sample' | 'live' | 'designer'
     conns: [], profiles: {}, connForm: null, designerCat: null,
     dock: { open: false, touched: false }, global: { mode: 'classes', hidden: {} },
@@ -8358,7 +9016,7 @@ var GF_TESTS = (function () {
     else if (view === 'mappings' && S.ix.byIri[r.parts[1]]) main.innerHTML = renderMappings(r.parts[1]);
     else if (DATA_TABS[view]) { S.q = r.params.get('q') || ''; if ($('#q') !== document.activeElement) $('#q').value = S.q; main.innerHTML = renderDataList(view); }
     else if (view === 'source' && sourceOf(r.parts[1])) main.innerHTML = renderSource(r.parts[1]);
-    else if (view === 'table' && tableOf(r.parts[1])) main.innerHTML = renderTable(r.parts[1]);
+    else if (view === 'table' && (tableOf(r.parts[1]) || metaTableOf(r.parts[1]))) main.innerHTML = renderTable(r.parts[1]);
     else if (view === 'vg' && vgOf(r.parts[1])) main.innerHTML = renderVg(r.parts[1]);
     else { document.body.dataset.view = 'home'; main.innerHTML = renderHome(); }
     if (/^(home|models)$/.test(document.body.dataset.view)) S.facets = noFacets(); // browsing, not searching
@@ -8580,7 +9238,7 @@ var GF_TESTS = (function () {
     return dtable([
       { h: 'Table', cls: 'nm', cell: function (t) { return nameCell(t.table || t.graph, t.table ? '' : 'loaded data', true); } }
     ].concat(noSource ? [] : [{ h: 'Data source', cls: 'clip', cell: function (t) { return srcChip(t.ds); } }]).concat([
-      { h: 'Columns used', num: true, cell: function (t) { return t.columns.length; } },
+      { h: 'Columns used', num: true, cell: function (t) { var mt = t.table && GF.tableMeta(S.ix, t.ds, t.table).table; return t.columns.length + (mt ? '<span class="small dim"> of ' + mt.columns.length + '</span>' : ''); } },
       { h: 'Fills', cls: 'clip', cell: function (t) { return chips(t.classes, 3) + (t.unmodeled.length ? ' <span class="small dim">+' + plural(t.unmodeled.length, 'term') + ' no model defines</span>' : ''); } },
       { h: 'Virtual graph', cls: 'clip', cell: function (t) { return vgCell(t.vgs, t); } },
       { h: 'Mapping blocks', num: true, cell: function (t) { return t.mappings.length; } },
@@ -8605,7 +9263,10 @@ var GF_TESTS = (function () {
   };
   function renderDataList(kind) {
     var q = S.q.trim(), rows = dataRows(kind, q);
-    return '<div class="page"><div class="pagehead"><h1>' + DATA_TABS[kind] + '</h1><span class="dim">' + rows.length + (q ? ' matching “' + esc(q) + '”' : '') + '</span></div>' +
+    var all = kind === 'sources' && S.source !== 'sample' && rows.some(function (x) { return connWithSource(x.ds); });
+    var busy = Object.keys(S.metaBusy).length;
+    return '<div class="page"><div class="pagehead"><h1>' + DATA_TABS[kind] + '</h1><span class="dim">' + rows.length + (q ? ' matching “' + esc(q) + '”' : '') + '</span>' +
+      (all ? '<span class="spacer"></span>' + (busy ? '<button class="small ghost" data-metastopall>Stop reading table metadata</button>' : '<button class="small" data-metarefreshall title="Read the columns and keys of every source again, one source at a time">Refresh all table metadata</button>') : '') + '</div>' +
       '<p class="small muted" style="margin:0 0 12px">' + DATA_HELP[kind] + '</p>' +
       (rows.length ? (kind === 'sources' ? sourcesTable : kind === 'tables' ? tablesTable : vgsTable)(rows) : '<div class="empty">Nothing matches. Try a broader word.</div>') + '</div>';
   }
@@ -8619,20 +9280,30 @@ var GF_TESTS = (function () {
     h.push('<h2 class="sec">How its tables map to the model</h2>' + mappingsView(null, selfBlocks(s.mappings), { table: false }));
     h.push('<h2 class="sec">Tables <span class="n">' + s.tables.length + '</span></h2>' + tablesTable(d.tables.filter(function (t) { return t.ds === ds; }), true));
     if (s.vgs.length) h.push('<h2 class="sec">Virtual graphs <span class="n">' + s.vgs.length + '</span></h2>' + vgsTable(d.vgs.filter(function (v) { return s.vgs.indexOf(v.key) >= 0; })));
+    h.push(sourceMetaHtml(ds));
     h.push('</div>');
     return h.join('');
   }
   function renderTable(key) {
-    var t = tableOf(key), h = ['<div class="page"><button class="ghost back" data-back>← Back</button>'];
-    h.push('<div class="pagehead"><h1 class="mono">' + esc(t.table || t.graph) + '</h1><span class="dim">' + (t.table ? 'table' : 'loaded data') + ' in ' + esc(srcLabel(t.ds)) + '</span><span class="spacer"></span>' + addMapsBtn(t.mappings) + '</div>');
-    h.push(factsHtml(['from ' + srcChip(t.ds), t.vgs.length ? 'read through ' + t.vgs.map(vgChip).join('') : '', '<b>' + t.columns.length + '</b> columns used', '<b>' + t.mappings.length + '</b> mapping ' + (t.mappings.length === 1 ? 'block' : 'blocks')]));
-    h.push(mappingsView(null, selfBlocks(t.mappings)));
-    var ROLE = { key: 'builds the identifier of', value: 'fills', link: 'links to another thing through', computed: 'is computed into' };
-    h.push('<h2 class="sec">Columns <span class="n">' + t.columns.length + '</span></h2>' + dtable([
-      { h: 'Column', cls: 'nm', cell: function (c) { return nameCell(c.col.length > 60 ? c.col.slice(0, 58) + '…' : c.col, '', true); } },
-      { h: 'Used as', cls: 'clip', cell: function (c) { return esc(c.roles.map(function (r) { return ROLE[r]; }).join(', ')); } },
-      { h: 'In the model', cls: 'clip', cell: function (c) { return chips(c.feeds, 4); } }
-    ], t.columns));
+    var t = tableOf(key) || metaTableOf(key), tm = GF.tableMeta(S.ix, t.ds, t.table), h = ['<div class="page"><button class="ghost back" data-back>← Back</button>'];
+    h.push('<div class="pagehead"><h1 class="mono">' + esc(t.table || t.graph) + '</h1><span class="dim">' + (t.table ? 'table' : 'loaded data') + ' in ' + esc(srcLabel(t.ds)) + '</span><span class="spacer"></span>' + (t.mappings.length ? addMapsBtn(t.mappings) : '') + '</div>');
+    h.push(factsHtml(['from ' + srcChip(t.ds), t.vgs.length ? 'read through ' + t.vgs.map(vgChip).join('') : '',
+      t.metaOnly ? 'no mapping block reads it' : '<b>' + t.columns.length + '</b> columns used', tm.table ? '<b>' + tm.table.columns.length + '</b> columns in the source' : '',
+      t.mappings.length ? '<b>' + t.mappings.length + '</b> mapping ' + (t.mappings.length === 1 ? 'block' : 'blocks') : '']));
+    if (t.mappings.length) h.push(mappingsView(null, selfBlocks(t.mappings)));
+    var rows = columnRows(t, tm).length;
+    h.push('<h2 class="sec">Columns <span class="n">' + rows + '</span></h2>');
+    if (t.table && !tm.table) h.push('<p class="small muted">' + (tm.meta ? 'The source’s table metadata does not describe this table, so only the columns mapping blocks read are listed.' : 'No table metadata has been read for this source, so only the columns mapping blocks read are listed.') + '</p>');
+    else if (tm.table && tm.table.via === 'probe') h.push('<p class="small muted">The source’s table metadata does not describe this table; its columns and their order come from a query on the table that returned no rows.</p>');
+    h.push(columnsHtml(t.ds, t, tm));
+    if (t.table) {
+      var k = tm.keys, any = k.unique.length || k.foreign.length || k.referencedBy.length || k.fds.length;
+      h.push('<h2 class="sec">Keys</h2>' + (any ? keyTables(t.ds, k, true) : '<p class="small">No unique key, foreign key or functional dependency is declared for this table.</p>') +
+        '<p class="small muted" style="max-width:820px">' + esc(KEY_HELP) + '</p>');
+      var tp = tm.table ? Object.keys(tm.table.props).map(function (x) { return x + ': ' + tm.table.props[x]; }).join(' · ') : '';
+      if (tp || tm.table && tm.table.catalog) h.push('<p class="small muted">From the source: ' + esc([tm.table.catalog ? 'catalog: ' + tm.table.catalog : '', tp].filter(Boolean).join(' · ')) + '</p>');
+      h.push('<p class="small muted">' + (tm.meta ? esc(readWhen(tm.meta)) + '. ' : '') + 'Columns and keys are read per data source; ' + srcChip(t.ds) + ' can read them again.</p>');
+    }
     h.push('</div>');
     return h.join('');
   }
@@ -8645,6 +9316,154 @@ var GF_TESTS = (function () {
     h.push('<details class="hsec"><summary><b>Its whole mapping (SMS2)</b></summary><div>' + code(GF.toSms(S.ix, v.mappings), v.vg + '.sms') + '</div></details>');
     h.push('</div>');
     return h.join('');
+  }
+
+  /* ------------------------------------------------------------------ table metadata on the data pages
+     What a source says about its tables (GF.readSourceMeta, kept per server and source in the browser
+     so a source is asked once), shown on the source and table pages; a source page can read it again. */
+  function metaKey(c, name) { return 'gf.meta.' + c.endpoint + '|' + name; }
+  function metaOpts(c, extra) {
+    return Object.assign({
+      cached: function (n) { try { return JSON.parse(prefGet(metaKey(c, n)) || 'null'); } catch (e) { return null; } },
+      store: function (n, m) { prefSet(metaKey(c, n), JSON.stringify(m)); }
+    }, extra || {});
+  }
+  function connWithSource(ds) { return S.conns.filter(function (c) { return c.catalog && c.catalog.components.some(function (x) { return x.kind === 'mapping' && x.dataSource === ds; }); })[0]; }
+  function metaOf(ds) { return (S.ix.sourceMeta || {})[ds] || null; }
+  /* Read one source's metadata again (and first have Stardog re-read the source's tables, when asked). */
+  function refreshSourceMeta(ds, refreshFirst) {
+    var c = connWithSource(ds);
+    if (!c || S.metaBusy[ds]) return Promise.resolve();
+    S.metaBusy[ds] = { text: 'Starting…', cancel: false }; refresh();
+    var show = function (text) { if (S.metaBusy[ds]) S.metaBusy[ds].text = text; var el = $('[data-metastatus="' + ds.replace(/"/g, '\\"') + '"]'); if (el) el.textContent = text; };
+    var io = { get: function (path, accept) { return sd(c, 'GET', path, null, accept); }, post: function (path, body, accept, ct) { return sd(c, 'POST', path, body, accept, ct); },
+      progress: function (text) { log('action', text); show(text); }, why: describeFailure };
+    var t0 = Date.now();
+    return GF.readSourceMeta(io, c.catalog, metaOpts(c, { only: ds, force: true, refreshFirst: !!refreshFirst, cancelled: function () { return S.metaBusy[ds] && S.metaBusy[ds].cancel; } })).then(function (sm) {
+      var stopped = S.metaBusy[ds] && S.metaBusy[ds].cancel;
+      delete S.metaBusy[ds];
+      if (stopped) { toast('Stopped. The table metadata shown is what was read before.'); refresh(); return; }
+      c.catalog.sourceMeta = sm;
+      S.ix.sourceMeta[ds] = sm[ds];
+      if (S.catalog.sourceMeta && S.catalog.sourceMeta !== S.ix.sourceMeta) S.catalog.sourceMeta[ds] = sm[ds];
+      log('action', 'Read the table metadata of ' + srcLabel(ds) + ' again in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+      toast('Table metadata of ' + esc(srcLabel(ds)) + ' read again.');
+      refresh();
+    });
+  }
+  function refreshAllMeta() {
+    var list = inv().sources.filter(function (s) { return connWithSource(s.ds); }), chain = Promise.resolve();
+    list.forEach(function (s) { chain = chain.then(function () { if (!S.metaStopAll) return refreshSourceMeta(s.ds); }); });
+    S.metaStopAll = false;
+    return chain.then(function () { S.metaStopAll = false; });
+  }
+  function readWhen(meta) {
+    if (!meta) return '';
+    if (meta.via === 'sample') return 'Sample table metadata';
+    var d = new Date(meta.readAt);
+    return 'Read from Stardog ' + (isNaN(d) ? meta.readAt : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }));
+  }
+  /* The status line and refresh buttons of a source's table metadata. */
+  function metaBar(ds) {
+    var meta = metaOf(ds), busy = S.metaBusy[ds], live = S.source !== 'sample' && !!connWithSource(ds), h = [];
+    var dsAttr = esc(ds);
+    if (busy) h.push('<span class="spin"></span><span class="small" data-metastatus="' + dsAttr + '">' + esc(busy.text) + '</span><button class="small ghost" data-metacancel="' + dsAttr + '"' + (busy.cancel ? ' disabled' : '') + '>' + (busy.cancel ? 'Stopping…' : 'Stop') + '</button>');
+    else {
+      h.push('<span class="small muted">' + (meta ? esc(readWhen(meta)) : live ? 'Not read yet' : 'No table metadata for this source') + '</span>');
+      if (live) h.push('<button class="small" data-metarefresh="' + dsAttr + '" title="Read the columns, keys and other tables of this source again">Refresh metadata</button>' +
+        '<button class="small ghost" data-metarefresh="' + dsAttr + '" data-metafirst title="Stardog reads the source database’s tables again before the metadata is read; use it after the source database changed">Have Stardog re-read the source first</button>');
+    }
+    return '<div class="row metabar">' + h.join('') + '</div>';
+  }
+  /* A link to a table of the same source: its page when a mapping block reads it or the metadata
+     describes it, else just the name. */
+  function tableRef(ds, name) {
+    var t = inv().tables.filter(function (x) { return x.ds === ds && x.table && GF.sameTable(x.table, name); })[0];
+    if (t) return tableChip(t.key);
+    var mt = (metaOf(ds) && metaOf(ds).tables || []).filter(function (x) { return GF.sameTable(GF.metaTableName(x), name); })[0];
+    if (mt) return '<a class="ref mono" data-go="#/table/' + enc(ds + '|' + GF.metaTableName(mt)) + '" title="No mapping block reads this table">' + esc(name) + '</a>';
+    return '<span class="mono">' + esc(name) + '</span>';
+  }
+  function colList(cols) { return '<span class="mono">' + cols.map(esc).join(', ') + '</span>'; }
+  var KEY_HELP = 'Stardog uses declared keys to plan queries: a unique key lets it drop repeated rows and joins it does not need, a foreign key tells it how tables join, and a functional dependency lets it read a table once where it would otherwise join the table to itself. Stardog does not check them against the data.';
+  function keyTables(ds, k, one) {
+    var h = [], from = function (x) { return '<span class="small muted">' + esc(x.from) + '</span>'; };
+    var cols = function (extra) { return (one ? [] : [{ h: 'Table', cls: 'clip', cell: function (x) { return tableRef(ds, x.table); } }]).concat(extra); };
+    if (k.unique.length) h.push('<h3 class="sub">Unique keys <span class="n">' + k.unique.length + '</span></h3>' + dtable(cols([
+      { h: 'Columns', cls: 'clip', cell: function (x) { return colList(x.cols); } }, { h: 'Declared on', cls: 'clip', cell: from }]), k.unique));
+    if (k.foreign.length) h.push('<h3 class="sub">Foreign keys <span class="n">' + k.foreign.length + '</span></h3>' + dtable(cols([
+      { h: 'Columns', cls: 'clip', cell: function (x) { return colList(x.cols); } },
+      { h: 'Point to', cls: 'clip', cell: function (x) { return tableRef(ds, x.refTable) + ' ' + colList(x.refCols); } }, { h: 'Declared on', cls: 'clip', cell: from }]), k.foreign));
+    if (k.referencedBy && k.referencedBy.length) h.push('<h3 class="sub">Foreign keys pointing here <span class="n">' + k.referencedBy.length + '</span></h3>' + dtable([
+      { h: 'From table', cls: 'clip', cell: function (x) { return tableRef(ds, x.table) + ' ' + colList(x.cols); } },
+      { h: 'To columns', cls: 'clip', cell: function (x) { return colList(x.refCols); } }, { h: 'Declared on', cls: 'clip', cell: from }], k.referencedBy));
+    if (k.fds.length) h.push('<h3 class="sub">Functional dependencies <span class="n">' + k.fds.length + '</span></h3>' + dtable(cols([
+      { h: 'These columns', cls: 'clip', cell: function (x) { return colList(x.det); } }, { h: 'determine', cls: 'clip', cell: function (x) { return colList(x.dep); } }, { h: 'Declared on', cls: 'clip', cell: from }]), k.fds));
+    return h.join('');
+  }
+  /* The table metadata section of a source page. */
+  function sourceMetaHtml(ds) {
+    var meta = metaOf(ds), h = ['<h2 class="sec">Table metadata</h2>', metaBar(ds)];
+    if (!meta) { h.push('<p class="small muted">Columns in their order, and the keys declared on this source, are read from Stardog when a server is read.</p>'); return h.join(''); }
+    if (meta.problems.length) h.push('<div class="notice warn">' + meta.problems.map(esc).join('<br>') + '</div>');
+    var ks = GF.sourceKeySets(meta);
+    h.push('<p class="small muted" style="max-width:820px">' + esc(KEY_HELP) + '</p>');
+    if (!ks.unique.length && !ks.foreign.length && !ks.fds.length) h.push('<p class="small">No unique keys, foreign keys or functional dependencies are declared on this source or its virtual graphs.</p>');
+    h.push(keyTables(ds, ks, false));
+    if (ks.bad.length) h.push('<div class="notice warn">Stardog cannot read these entries, so it does not use them:<br>' + ks.bad.map(function (b) { return '<span class="mono">' + esc(b.text) + '</span> <span class="small muted">(' + esc(b.option) + ', ' + esc(b.from) + ')</span>'; }).join('<br>') + '</div>');
+    if (meta.keyOptions.length) h.push('<details class="hsec"><summary><b>The key sets as written</b></summary><div>' + code(meta.keyOptions.map(function (o) { return '# ' + o.from + '\n' + o.option + ' = ' + o.text; }).join('\n\n'), GF.dsName(ds) + '-keys.properties') + '</div></details>');
+    var desc = meta.tables.filter(function (t) { return !inv().tables.some(function (x) { return x.ds === ds && x.table && GF.sameTable(x.table, GF.metaTableName(t)); }); });
+    if (desc.length) h.push('<p class="small">Also described, because a foreign key links it to a table in use: ' + desc.map(function (t) { return tableRef(ds, GF.metaTableName(t)); }).join(' ') + '</p>');
+    if (meta.missing.length) h.push('<p class="small">Tables in use that neither the metadata nor a query on the table describes: ' + meta.missing.map(function (n) { return '<span class="mono">' + esc(n) + '</span>'; }).join(', ') + '</p>');
+    if (meta.otherTables.length) h.push('<details class="hsec"><summary><b>Other tables in this source</b> <span class="n">' + meta.otherTables.length + '</span> <span class="small muted">no mapping block reads them</span></summary><div class="mono small othertables">' + meta.otherTables.map(esc).join('<br>') + '</div></details>');
+    return h.join('');
+  }
+  /* A table's columns: every column the source has, in its order, with what the mapping blocks do with
+     it; columns a block reads that the source does not describe come last, flagged. */
+  var ROLE = { key: 'builds the identifier of', value: 'fills', link: 'links to another thing through', computed: 'is computed into' };
+  function columnRows(t, tm) {
+    var used = t.columns, lc = function (s) { return String(s).toLowerCase(); }, rows = [];
+    var keyCols = {}, fkCols = {};
+    tm.keys.unique.forEach(function (u) { u.cols.forEach(function (c) { keyCols[lc(c)] = 1; }); });
+    tm.keys.foreign.forEach(function (f) { f.cols.forEach(function (c) { (fkCols[lc(c)] = fkCols[lc(c)] || []).push(f.refTable); }); });
+    if (tm.table) tm.table.columns.forEach(function (c) {
+      var u = used.filter(function (x) { return lc(x.col) === lc(c.name); })[0];
+      rows.push({ pos: c.pos, name: c.name, props: c.props, used: u || null, key: keyCols[lc(c.name)], fk: fkCols[lc(c.name)] || [] });
+    });
+    used.forEach(function (u) {
+      if (rows.some(function (r) { return r.used === u; })) return;
+      rows.push({ pos: 0, name: u.col, props: {}, used: u, key: keyCols[lc(u.col)], fk: fkCols[lc(u.col)] || [], missing: !!tm.table && u.roles.indexOf('computed') < 0, computed: u.roles.indexOf('computed') >= 0 });
+    });
+    return rows;
+  }
+  function typeOf(props) { var k = Object.keys(props || {}).filter(function (x) { return /type/i.test(x) && !/^table/i.test(x); })[0]; return k ? props[k] : ''; }
+  function nullOf(props) { var k = Object.keys(props || {}).filter(function (x) { return /null/i.test(x); })[0]; return k ? props[k] : ''; }
+  function otherProps(props) {
+    var skip = function (x) { return (/type/i.test(x) && !/^table/i.test(x)) || /null/i.test(x); };
+    return Object.keys(props || {}).filter(function (x) { return !skip(x); }).map(function (x) { return x + ': ' + props[x]; }).join(' · ');
+  }
+  function columnsHtml(ds, t, tm) {
+    var rows = columnRows(t, tm), more = rows.some(function (r) { return otherProps(r.props); });
+    var cells = [
+      { h: '#', num: true, cell: function (r) { return r.pos || ''; } },
+      { h: 'Column', cls: 'nm', cell: function (r) {
+        var n = r.name.length > 60 ? r.name.slice(0, 58) + '…' : r.name;
+        return '<span class="mono">' + esc(n) + '</span>' + (r.key ? ' <span class="keytag" title="Part of a unique key">key</span>' : '') +
+          r.fk.map(function (x) { return ' <span class="keytag fk" title="Foreign key">→ ' + esc(x) + '</span>'; }).join('') +
+          (r.missing ? '<span class="d warnText">A mapping block reads it, but the source’s metadata does not list it</span>' : ''); } },
+      { h: 'Type', cls: 'clip', cell: function (r) { var v = typeOf(r.props); return v ? '<span class="mono small">' + esc(v) + '</span>' : '<span class="dim">—</span>'; } },
+      { h: 'Can be empty', cls: 'clip', cell: function (r) { var v = nullOf(r.props); return v ? esc(/^(true|yes|1|nullable)$/i.test(v) ? 'yes' : /^(false|no|0|nonull|no_nulls)$/i.test(v) ? 'no' : v) : '<span class="dim">—</span>'; } },
+      { h: 'Used as', cls: 'clip', cell: function (r) { return r.used ? esc(r.used.roles.map(function (x) { return ROLE[x]; }).join(', ')) : '<span class="dim">not read by any mapping block</span>'; } },
+      { h: 'In the model', cls: 'clip', cell: function (r) { return r.used ? chips(r.used.feeds, 4) : ''; } }
+    ];
+    if (more) cells.push({ h: 'More from the source', cls: 'clip', cell: function (r) { return '<span class="small muted">' + esc(otherProps(r.props)) + '</span>'; } });
+    return dtable(cells, rows, function (r) { return r.used ? '' : 'class="unused"'; });
+  }
+  /* A table no mapping block reads but the source's metadata describes (reached through a foreign key). */
+  function metaTableOf(key) {
+    var k = key.indexOf('|'), ds = key.slice(0, k), name = key.slice(k + 1), meta = (S.ix.sourceMeta || {})[ds];
+    var mt = meta && (meta.tables || []).filter(function (x) { return GF.sameTable(GF.metaTableName(x), name); })[0];
+    return mt ? { key: key, ds: ds, table: GF.metaTableName(mt), graph: '', via: 'vg', columns: [], mappings: [], classes: [], vgs: [], unmodeled: [], metaOnly: true } : null;
   }
 
   /* ------------------------------------------------------------------ mapping diagram
@@ -9136,7 +9955,7 @@ var GF_TESTS = (function () {
     var h = [];
     var list = function (title, items, note) {
       return items.length ? '<h2 class="sec">' + esc(title) + ' <span class="n">' + items.length + '</span></h2>' + (note ? '<p class="small muted">' + esc(note) + '</p>' : '') +
-        '<ul class="uclist">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '';
+        '<ul class="uclist">' + items.map(function (x) { return '<li>' + esc(x) + storedHtml(x, (u.queries || {})[x]) + '</li>'; }).join('') + '</ul>' : '';
     };
     if (!u) return '<div class="empty">This model does not say what it is for.</div><p class="small muted" style="max-width:720px">' + esc(NOTES_HELP) + '</p>';
     h.push('<p class="small muted">What the people who built this model wrote about it, read from the model itself.</p>');
@@ -9148,8 +9967,20 @@ var GF_TESTS = (function () {
       u.audience.map(function (a) { return '<tr><td><b>' + esc(a.role) + '</b></td><td>' + (a.area ? esc(a.area) : '<span class="dim">—</span>') + '</td><td class="muted">' + (a.use ? esc(a.use) : '<span class="dim">—</span>') + '</td></tr>'; }).join('') + '</table>');
     return h.join('');
   }
-  var NOTES_HELP = 'A model says what it is for with statements on its ontology: its purpose (urn:graph-shop:purpose), use cases (urn:graph-shop:useCase), competency questions (urn:graph-shop:competencyQuestion), business questions (urn:graph-shop:businessQuestion) and who uses it (dct:audience, an org:Post with its team). A model you check out from your cart carries what you write on the cart’s Use cases tab.';
-  function noNotes() { return { purpose: '', useCases: '', business: '', questions: '', audience: [{ role: '', area: '', use: '' }] }; }
+  var NOTES_HELP = 'A model says what it is for with statements on its ontology: its purpose (urn:graph-shop:purpose), use cases (urn:graph-shop:useCase), competency questions (urn:graph-shop:competencyQuestion), business questions (urn:graph-shop:businessQuestion) and who uses it (dct:audience, an org:Post with its team). A question can be a resource of its own, with the question as its rdfs:label and the name of the stored query that answers it in urn:graph-shop:storedQuery. A model you check out from your cart carries what you write on the cart’s Use cases tab.';
+  /* The stored queries a model names for one question: each opens to show its SPARQL. */
+  function storedHtml(question, names) {
+    if (!names || !names.length) return '';
+    return '<div class="sqs">' + GF.storedQueriesFor(S.ix, names).map(function (q) {
+      if (!q.found) return '<div class="small muted">Answered by the stored query <span class="mono">' + esc(q.name) + '</span>, ' +
+        (S.ix.storedQueryErrors.length ? 'which could not be looked up: the server’s stored queries could not be listed.' : 'which is not among the stored queries on the servers read.') + '</div>';
+      var f = q.found;
+      return '<details class="sq"><summary>Answered by the stored query <span class="mono">' + esc(f.name) + '</span>' + (f.database ? ' <span class="small muted">· database ' + esc(f.database) + '</span>' : '') +
+        (f.reasoning ? ' <span class="small muted">· with reasoning</span>' : '') + '</summary>' +
+        (f.description && f.description !== question ? '<p class="small muted">' + esc(f.description) + '</p>' : '') + code(f.query || 'The server did not send the text of this query.', f.name + '.rq') + '</details>';
+    }).join('') + '</div>';
+  }
+  function noNotes() { return { purpose: '', useCases: '', business: [{ text: '', query: '' }], questions: [{ text: '', query: '' }], audience: [{ role: '', area: '', use: '' }] }; }
   /* The cart's Use cases tab: what the new model is for, written into it at checkout. */
   function notesFormHtml() {
     var n = S.asm.notes, h = [];
@@ -9159,8 +9990,21 @@ var GF_TESTS = (function () {
     h.push('<p class="small muted">Say what this model is for. Checkout writes it into the model, so whoever finds the model later can read it on its Use cases tab.</p><div class="ucform">');
     h.push(area('purpose', 'Purpose', 4, 'Why the model is being built and what it should make possible'));
     h.push(area('useCases', 'Use cases', 3, 'One per line'));
-    h.push(area('business', 'Business questions it answers', 3, 'One per line, in the words of the people asking'));
-    h.push(area('questions', 'Competency questions', 3, 'One per line: questions a query on the graph must answer'));
+    ['business', 'questions'].forEach(function (k) { if (!Array.isArray(n[k])) n[k] = GF.questionRows(n[k]); if (!n[k].length) n[k].push({ text: '', query: '' }); });
+    var qrows = function (key, label, ph) {
+      var out = '<span class="uck">' + esc(label) + '</span>';
+      n[key].forEach(function (q, i) {
+        out += '<div class="ucq"><input data-noteq="' + key + '|' + i + '|text" value="' + esc(q.text) + '" placeholder="' + esc(ph) + '" aria-label="' + esc(label) + '">' +
+          '<button class="small ghost" data-noteqrm="' + key + '|' + i + '" title="Remove this question">✕</button>' +
+          '<input class="mono sqn" list="sqNames" data-noteq="' + key + '|' + i + '|query" value="' + esc(q.query) + '" placeholder="Stored query that answers it (optional)" aria-label="Stored query that answers it"></div>';
+      });
+      return out + '<div><button class="small" data-noteqadd="' + key + '">+ Add a question</button></div>';
+    };
+    var names = uniq((S.ix.storedQueries || []).map(function (q) { return q.name; })).sort();
+    h.push('<datalist id="sqNames">' + names.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>');
+    h.push(qrows('business', 'Business questions it answers', 'In the words of the people asking'));
+    h.push(qrows('questions', 'Competency questions', 'A question a query on the graph must answer'));
+    h.push('<p class="small muted" style="margin:2px 0 0">Name the stored query that answers a question, if there is one: the model’s Use cases tab then shows its SPARQL.</p>');
     h.push('<span class="uck">Who uses it</span>');
     n.audience.forEach(function (a, i) {
       h.push('<div class="ucrole"><input data-noteaud="' + i + '|role" value="' + esc(a.role) + '" placeholder="Role" aria-label="Role"><input data-noteaud="' + i + '|area" value="' + esc(a.area) + '" placeholder="Team" aria-label="Team">' +
@@ -9315,10 +10159,13 @@ var GF_TESTS = (function () {
     function paint() {
       var at = hasFar ? lookAt() : null;
       var pos = st.pos, out = [];
-      var pairCount = {};
-      g.edges.forEach(function (e) {
-        var k2 = [e.from, e.to].sort().join('|'); e._i = pairCount[k2] = (pairCount[k2] || 0) + 1;
-      });
+      /* Names sit at the middle of each link; links between the same two classes would share that middle, so the
+         library's nameSpots fans them apart (each such link is drawn as an arc through its own spot). */
+      var nIdx = {}, nPos = g.nodes.map(function (n, i) { nIdx[n.id] = i; return st.pos[n.id] || { x: 0, y: 0 }; });
+      var spots = GF.nameSpots(nPos, g.nodes, g.edges.map(function (e) {
+        var s = nIdx[e.from], t = nIdx[e.to];
+        return [s == null ? 0 : s, t == null ? 0 : t, 1, e.label ? textW(e.label, '11px ' + fam) + 8 : e.kind === 'sub' ? 58 : 0];
+      }), { midNames: 16 });
       g.edges.forEach(function (e, ei) {
         var a = pos[e.from], b = pos[e.to], na = byId[e.from], nb = byId[e.to];
         if (!a || !b) return;
@@ -9327,9 +10174,8 @@ var GF_TESTS = (function () {
           out.push('<g class="edge' + (e.fog ? ' fog' : '') + (e.far ? ' far' : '') + '" data-ei="' + ei + '"' + (e.iri ? ' data-edge="' + esc(e.iri) + '"' : '') + (e.fog || e.dim ? ' style="' + opStyle(edgeOp(e, at), e.far) + '"' : '') + '><path d="M' + (lx - 10) + ',' + ly + ' C' + (lx + 40) + ',' + (ly - 50) + ' ' + (lx + 50) + ',' + (ly + 20) + ' ' + lx + ',' + (ly + 14) + '" marker-end="url(#' + (e.fog ? 'arrf' : 'arr') + ')"/><text x="' + (lx + 36) + '" y="' + (ly - 18) + '">' + esc(e.label) + '</text></g>');
           return;
         }
-        var off = (e._i - 1) * 26 * (e._i % 2 ? 1 : -1);
-        var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, L = Math.sqrt(dx * dx + dy * dy) || 1;
-        var cx = mx - dy / L * off, cy = my + dx / L * off;
+        var sp = spots[ei], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        var cx = sp ? mx + sp.nx * sp.offset * 2 : mx, cy = sp ? my + sp.ny * sp.offset * 2 : my;
         var p1 = clip(na, a, cx, cy), p2 = clip(nb, b, cx, cy);
         var cls = 'edge' + (e.kind === 'sub' ? ' sub' : '') + (e.kind === 'map' ? ' map' : '') + (e.ghost ? ' ghost' : '') + (e.fog ? ' fog' : '') + (e.far ? ' far' : '');
         var pst = [], mk = '';
@@ -9337,7 +10183,7 @@ var GF_TESTS = (function () {
         if (e.kind === 'sub') { pst.push('stroke:var(--ink-dim)', 'stroke-dasharray:4 3'); mk = ' marker-end="url(#tri)"'; }
         else if (e.kind === 'map') pst.push('stroke:' + (e.fog ? 'var(--ink-dim)' : 'var(--accent)'), 'stroke-dasharray:2 3', 'stroke-width:1.3');
         else mk = ' marker-end="url(#' + (e.fog && !e.width ? 'arrf' : 'arr') + ')"';
-        var lx = (p1.x + p2.x) / 2 * 0.5 + cx * 0.5, ly = (p1.y + p2.y) / 2 * 0.5 + cy * 0.5 - 4;
+        var lx = sp ? sp.x : (p1.x + p2.x) / 2 * 0.5 + cx * 0.5, ly = (sp ? sp.y : (p1.y + p2.y) / 2 * 0.5 + cy * 0.5) - 4;
         out.push('<g class="' + cls + '" data-ei="' + ei + '"' + (e.iri ? ' data-edge="' + esc(e.iri) + '"' : '') + (e.fog || e.dim ? ' style="' + opStyle(edgeOp(e, at), e.far) + '"' : '') + '><path d="M' + p1.x + ',' + p1.y + ' Q' + cx + ',' + cy + ' ' + p2.x + ',' + p2.y + '"' +
           (pst.length ? ' style="' + pst.join(';') + '"' : '') + mk + '/>' +
           (e.label ? '<text x="' + lx + '" y="' + ly + '" text-anchor="middle">' + esc(e.label) + '</text>' + (e.data ? dataMark(e.data, lx - textW(e.label, '11px ' + fam) / 2 - 7, ly - 4) : '') :
@@ -9963,8 +10809,9 @@ var GF_TESTS = (function () {
     var gone = Object.keys(c.pick).filter(function (d) { return c.pick[d] && c.dbs.indexOf(d) < 0; });
     if (gone.length) progress(c, 'Chosen earlier but no longer on this server: ' + gone.join(', '), true);
     var io = { get: function (path, accept) { return sd(c, 'GET', path, null, accept); }, query: function (db, q) { return sparql(c, db, q); },
+      post: function (path, body, accept, ct) { return sd(c, 'POST', path, body, accept, ct); },
       progress: function (text, bad) { progress(c, text, bad); }, why: describeFailure };
-    GF.readServer(io, { dbs: dbs, allDbs: c.dbs, catalogDb: c.catalogDb, endpoint: c.endpoint }).then(function (cat) {
+    GF.readServer(io, { dbs: dbs, allDbs: c.dbs, catalogDb: c.catalogDb, endpoint: c.endpoint, meta: metaOpts(c) }).then(function (cat) {
       cat.models.forEach(function (m) { m.server = c.name; });
       c.catalog = cat; c.loaded = dbs.slice(); c.busy = false;
       log('action', 'Read ' + dbs.length + ' database(s) from ' + c.endpoint + ': ' + cat.models.length + ' models, ' + cat.components.filter(function (x) { return x.kind === 'mapping'; }).length + ' mapping blocks');
@@ -10488,6 +11335,12 @@ var GF_TESTS = (function () {
     if ((el = closest(t, '[data-clearfacets]'))) { S.facets.models = []; S.facets.sources = []; refresh(); return; } // the tab stays
     if ((el = closest(t, '[data-mtab]'))) { var p = el.getAttribute('data-mtab').split('|'); S.modelTab[p[0]] = p[1]; refresh(); return; }
     if ((el = closest(t, '[data-atab]'))) { S.asm.tab = el.getAttribute('data-atab'); refresh(); return; }
+    if ((el = closest(t, '[data-noteqadd]'))) { var qk = el.getAttribute('data-noteqadd'); S.asm.notes[qk].push({ text: '', query: '' }); refresh(); var qi = $$('[data-noteq^="' + qk + '|"][data-noteq$="|text"]'); if (qi.length) qi[qi.length - 1].focus(); scheduleSave(); return; }
+    if ((el = closest(t, '[data-noteqrm]'))) { var qr = el.getAttribute('data-noteqrm').split('|'); S.asm.notes[qr[0]].splice(+qr[1], 1); if (!S.asm.notes[qr[0]].length) S.asm.notes[qr[0]].push({ text: '', query: '' }); refresh(); scheduleSave(); return; }
+    if ((el = closest(t, '[data-metarefresh]'))) { refreshSourceMeta(el.getAttribute('data-metarefresh'), el.hasAttribute('data-metafirst')); return; }
+    if ((el = closest(t, '[data-metacancel]'))) { var mb = S.metaBusy[el.getAttribute('data-metacancel')]; if (mb) { mb.cancel = true; S.metaStopAll = true; refresh(); } return; }
+    if ((el = closest(t, '[data-metarefreshall]'))) { refreshAllMeta().then(refresh); return; }
+    if ((el = closest(t, '[data-metastopall]'))) { S.metaStopAll = true; Object.keys(S.metaBusy).forEach(function (d) { S.metaBusy[d].cancel = true; }); refresh(); return; }
     if ((el = closest(t, '[data-noteadd]'))) { S.asm.notes.audience.push({ role: '', area: '', use: '' }); refresh(); var nr = $$('[data-noteaud$="|role"]'); if (nr.length) nr[nr.length - 1].focus(); scheduleSave(); return; }
     if ((el = closest(t, '[data-noterm]'))) { S.asm.notes.audience.splice(+el.getAttribute('data-noterm'), 1); if (!S.asm.notes.audience.length) S.asm.notes.audience.push({ role: '', area: '', use: '' }); refresh(); scheduleSave(); return; }
     if ((el = closest(t, '[data-conotes]'))) { S.co = null; $('#layer').innerHTML = ''; S.asm.tab = 'usecases'; go('#/assemble'); return; }
@@ -10550,6 +11403,7 @@ var GF_TESTS = (function () {
     var t = ev.target;
     if (t.id === 'asmTitle') { S.asm.title = t.value; scheduleSave(); return; }
     if (t.matches('[data-note]')) { S.asm.notes[t.getAttribute('data-note')] = t.value; scheduleSave(); return; }
+    if (t.matches('[data-noteq]')) { var nq = t.getAttribute('data-noteq').split('|'); S.asm.notes[nq[0]][+nq[1]][nq[2]] = t.value; scheduleSave(); return; }
     if (t.matches('[data-noteaud]')) { var na = t.getAttribute('data-noteaud').split('|'); S.asm.notes.audience[+na[0]][na[1]] = t.value; scheduleSave(); return; }
     if (t.matches('[data-dbfilter]')) { var fc = connById(t.getAttribute('data-dbfilter')); fc.filter = t.value; refreshConnPanel(fc, true); return; }
     if (t.matches('[data-co="useCase"]')) {
@@ -10832,6 +11686,32 @@ var GF_TESTS = (function () {
       var m = $('#layer .modal'), ok = m && /CSV file with the columns only/.test(m.textContent) && /import it as a project/.test(m.textContent);
       $('#layer').innerHTML = '';
       return ok ? '' : 'report ' + (m ? m.textContent.slice(0, 160) : 'missing');
+    });
+    ui('a table page lists every column of the source in order, with its keys', function () {
+      location.hash = '#/table/' + enc('crm_postgres|crm.customers'); render();
+      var rows = $$('#main .dtable').filter(function (tb) { return /Can be empty/.test(tb.textContent); })[0], tr = rows ? rows.querySelectorAll('tbody tr') : [];
+      var nums = Array.prototype.map.call(tr, function (r) { return r.cells[0].textContent; }).join();
+      var unused = rows ? rows.querySelectorAll('tr.unused').length : 0;
+      return nums === '1,2,3,4,5,6,7,8' && unused === 2 && /Foreign keys pointing here/.test($('#main').textContent) ? '' : 'columns ' + nums + ', unused ' + unused;
+    });
+    ui('a table only a foreign key reaches has its own page', function () { location.hash = '#/table/' + enc('erp_oracle|erp.currencies'); render(); return /no mapping block reads it/.test($('#main').textContent) && $$('#main tr.unused').length === 2 ? '' : 'no page'; });
+    ui('a source page shows its declared keys and its other tables', function () {
+      location.hash = '#/source/erp_oracle'; render();
+      return $$('#main h3.sub').length === 3 && /Other tables in this source/.test($('#main').textContent) ? '' : 'key tables ' + $$('#main h3.sub').length;
+    });
+    ui('a question names the stored query that answers it, which opens to its SPARQL', function () {
+      S.modelTab.core = 'usecases'; location.hash = '#/model/core'; render();
+      var d = $$('#main details.sq'), q = d.filter(function (x) { return /core_count_organizations/.test(x.textContent); })[0];
+      return d.length === 3 && q && /COUNT\(DISTINCT \?org\)/.test(q.querySelector('pre').textContent) ? '' : 'stored queries ' + d.length;
+    });
+    ui('a stored query named on the cart goes to checkout with its question', function () {
+      var keep = S.asm.notes; S.asm.notes = noNotes(); S.asm.tab = 'usecases'; location.hash = '#/assemble'; render();
+      var a = $('[data-noteq="questions|0|text"]'), b = $('[data-noteq="questions|0|query"]');
+      if (!a || !b) { S.asm.notes = keep; return 'no question fields'; }
+      a.value = 'Which parties have no address?'; a.dispatchEvent(new Event('input', { bubbles: true }));
+      b.value = 'core_party_address'; b.dispatchEvent(new Event('input', { bubbles: true }));
+      var n = GF.cleanNotes(S.asm.notes); S.asm.notes = keep; S.asm.tab = 'ready';
+      return (n.queries['Which parties have no address?'] || [])[0] === 'core_party_address' && $$('#sqNames option').length >= 10 ? '' : 'notes ' + JSON.stringify(n.queries);
     });
     ui('gaps and overlaps lists notes for model owners', function () { location.hash = '#/gaps'; render(); return $$('details.hsec').length >= 2 ? '' : 'sections ' + $$('details.hsec').length; });
     ui('an item page keeps the notes about a part folded away', function () {
