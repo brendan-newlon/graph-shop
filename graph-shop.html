@@ -241,6 +241,11 @@ table.parts tr.hit td { cursor: pointer; } table.parts tr.hit:hover td { backgro
 .cartline { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .cartline .txt { flex: 1; min-width: 0; }
 .cartline .lbl { font-weight: 600; cursor: pointer; }
+.heldtag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--ink); }
+.heldtag.quiet { background: transparent; border-color: var(--border); color: var(--ink-2); font-weight: 400; }
+.heldbox .heldrow { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+.heldbox [data-open] { cursor: pointer; }
+.heldbox td.chg { white-space: pre-wrap; word-break: break-word; max-width: 280px; vertical-align: top; }
 .cartgroup h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-dim); }
 .bar { height: 8px; border-radius: 4px; background: var(--surface-sunk); overflow: hidden; display: flex; }
 .bar span { display: block; height: 100%; }
@@ -378,6 +383,18 @@ table.cmp tr.diff td, table.cmp tr.diff th:first-child { background: var(--warn-
 .progress { font: 12.5px var(--mono); background: var(--surface-sunk); border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin-top: 12px; }
 .progress .bad { color: var(--danger); }
 .modal.narrow { width: 640px; }
+.helpbtn { font-weight: 700; font-size: 15px; }
+.modal.help { width: 980px; height: 90vh; }
+.modal.help header .on { background: var(--surface-sunk); }
+.helpcols { display: flex; flex: 1; min-height: 0; }
+.helpcols nav { width: 230px; flex: none; overflow: auto; padding: 10px; border-right: 1px solid var(--border); }
+.helpcols nav h4 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; color: var(--ink-2); }
+.helpcols nav button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 4px 8px; font-size: 13px; }
+.helpcols nav button.on { background: var(--surface-sunk); font-weight: 600; }
+.helpcols .body { flex: 1; min-width: 0; }
+.helpcols .body h3 { margin: 0 0 4px; }
+.helpcols .rn { padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
+@media (max-width: 700px) { .helpcols { flex-direction: column; } .helpcols nav { width: auto; max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--border); } }
 .panel.conn h2 { font-size: 16px; }
 .cstat { font-size: 12.5px; color: var(--ink-2); }
 .cstat.ok { color: var(--accent-ink); } .cstat.bad { color: var(--danger); } .cstat.busy { color: var(--info); }
@@ -495,6 +512,7 @@ body[data-view="assemble"] .dock, body[data-view="start"] .dock, body[data-view=
     <button class="icon" id="exportBtn" title="Download your cart, or save your work" aria-label="Download your cart, or save your work"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="cartbtn" id="cartBtn" title="Open cart">Cart <span class="count" id="cartCount">0</span></button>
     <button class="icon" id="menuBtn" title="Menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <button class="icon helpbtn" id="helpBtn" title="Help and release notes" aria-label="Help and release notes">?</button>
   </header>
   <div class="samplenote" id="sampleNote" role="status"></div>
   <nav class="navtabs" id="navtabs" aria-label="Browse"></nav>
@@ -5047,12 +5065,12 @@ var GF = (function () {
               return io.get('/admin/virtual_graphs/' + enc(x.vg) + '/mappingsString/R2RML', 'text/plain').then(function (txt) {
                 out = out.concat(r2rmlRows(parseTurtle(txt), { vg: x.vg, db: x.db, ds: dsn }));
               });
-            }).catch(function (e) { io.progress('Virtual graph ' + x.vg + ': its mapping blocks could not be read — ' + why(e), true); });
+            }).catch(function (e) { if (io.partial) io.partial(); io.progress('Virtual graph ' + x.vg + ': its mapping blocks could not be read — ' + why(e), true); });
           });
         });
         return ch.then(function () { return out; });
       });
-    }, function (e) { io.progress('Virtual graphs could not be listed (' + why(e) + '), so only the catalog’s mapping blocks are shown.', true); return []; });
+    }, function (e) { if (io.partial) io.partial(); io.progress('Virtual graphs could not be listed (' + why(e) + '), so only the catalog’s mapping blocks are shown.', true); return []; });
   }
   /* One checkout step as an HTTP request: { method, path, accept, contentType, body } or, for database
      creation, { form } (multipart; the caller builds it so the boundary is set for it). */
@@ -5191,6 +5209,85 @@ var GF = (function () {
     out.sourceMeta = Object.assign({}, base.sourceMeta || {}, add.sourceMeta || {});
     out.storedQueries = (base.storedQueries || []).concat(add.storedQueries || []);
     out.storedQueryErrors = (base.storedQueryErrors || []).concat(add.storedQueryErrors || []);
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ Refresh from the server
+     The cart keeps a copy of each part as the user last accepted it, so a later read can tell that a
+     part was edited or removed on the server, and nothing leaves the cart without the user saying so.
+     held[iri] = { c: the part (catalog shape), m: its model, endpoint, db,
+                   state: '' | 'edited' | 'gone' | 'unchecked', kept, dismissed, newIri, cand[] } */
+  var SIG_FIELDS = ['label', 'definition', 'superClasses', 'domain', 'range', 'domains', 'ranges', 'domainIncludes', 'rangeIncludes', 'uses', 'infers', 'body', 'replacedBy', 'similar'];
+  function sorted(a) { return arr(a).map(function (x) { return JSON.stringify(x); }).sort(); }
+  function partSig(c) {
+    if (c.kind === 'mapping') return JSON.stringify([c.kind, c.dataSource, c.vg, c.sql, c.subject, sorted(c.extraClasses), sorted(c.bind)]);
+    // a term read from a server is exactly its statements; blank node labels differ from read to read
+    if (c.triples) return JSON.stringify([c.kind, c.triples.map(function (x) { return [x.s, x.p, x.o, x.lit ? 1 : 0, x.lang || '', x.dt || ''].join(' ').replace(/_:[^ ]+/g, '_:'); }).sort()]);
+    return JSON.stringify([c.kind].concat(SIG_FIELDS.map(function (f) { var v = c[f]; return Array.isArray(v) ? sorted(v) : v || ''; })));
+  }
+  function holdRecord(cat, c, endpoint) {
+    var m = cat.models.filter(function (x) { return x.id === c.model; })[0] || null;
+    return { c: c, m: m, endpoint: endpoint, db: c.database || (m && m.database) || '', state: '', kept: false, seen: '', dismissed: '', newIri: '', cand: [] };
+  }
+  /* Records for cart parts that have none yet; records of parts no longer wanted are dropped. */
+  function holdParts(cat, cart, held, origin) {
+    var out = {}, byIri = {};
+    ((cat && cat.components) || []).forEach(function (c) { if (c.iri) byIri[c.iri] = c; });
+    cart.forEach(function (i) {
+      if (held[i]) { out[i] = held[i]; return; }
+      var c = byIri[i], from = c && origin(i);
+      if (from) out[i] = holdRecord(cat, c, from);
+    });
+    return out;
+  }
+  function sameBlockPlace(a, b) { return a.vg === b.vg && a.subject && b.subject && a.subject[0] === b.subject[0]; }
+  /* Compare the cart's parts with a fresh read. read[endpoint] = { dbs: {name: true}, partial } lists
+     what was actually read; anything else is left alone. Returns { cat, moved, held }: the catalog with
+     the user's own copies put back where the server's differs, cart IRIs that changed, and the records. */
+  function reconcileCart(o) {
+    var comps = o.cat.components.slice(), models = o.cat.models.slice(), byIri = {}, held = {}, moved = {}, bySig = {};
+    comps.forEach(function (c, i) { if (!c.iri) return; byIri[c.iri] = i; if (c.kind === 'mapping') bySig[partSig(c)] = c; });
+    var original = comps.slice(), at = function (iri) { return byIri[iri] === undefined ? null : original[byIri[iri]] || null; };
+    o.cart.forEach(function (iri) {
+      var r = o.held[iri], cur = at(iri);
+      if (!r) { var from = cur && o.origin(iri); if (from) held[iri] = holdRecord(o.cat, cur, from); return; }
+      r = Object.assign({}, r);
+      var read = o.read[r.endpoint], mine = r.c, sig = partSig(mine), mapping = mine.kind === 'mapping';
+      var judged = read && (!r.db || r.db === '*' || read.dbs[r.db]);
+      var settle = function (c, key) { held[key] = holdRecord(o.cat, c, r.endpoint); if (key !== iri) moved[iri] = key; };
+      if (cur && partSig(cur) === sig) { settle(cur, iri); return; }
+      if (!judged) { held[iri] = r; return; }
+      if (mapping && bySig[sig]) { settle(bySig[sig], bySig[sig].iri); return; } // the same block under a new name
+      var newer = null;
+      if (cur && cur.kind === mine.kind && (!mapping || sameBlockPlace(cur, mine))) newer = cur;
+      else if (mapping) { var near = original.filter(function (c) { return c.kind === 'mapping' && sameBlockPlace(c, mine); }); if (near.length === 1) newer = near[0]; }
+      var key = cur && cur !== newer ? iri + '#kept' : iri; // another part now has this name
+      r.cand = []; r.newIri = '';
+      if (newer) {
+        r.state = 'edited'; r.newIri = newer.iri; r.seen = partSig(newer); r.kept = r.dismissed === r.seen;
+      } else if (mapping && read.partial) {
+        r.state = 'unchecked';
+      } else {
+        if (r.state !== 'gone') r.kept = false;
+        r.state = 'gone';
+        r.cand = original.filter(function (c) {
+          if (mapping) return c.kind === 'mapping' && (c.vg === mine.vg || (c.subject && mine.subject && c.subject[0] === mine.subject[0]));
+          return c.kind === mine.kind && c.iri !== iri && normLabel(c.label) === normLabel(mine.label);
+        }).slice(0, 3).map(function (c) { return c.iri; });
+      }
+      var copy = Object.assign({}, mine, { iri: key });
+      if (byIri[key] === undefined) { byIri[key] = comps.length; comps.push(copy); } else comps[byIri[key]] = copy;
+      if (r.m && !models.some(function (m) { return m.id === r.m.id; })) models.push(r.m);
+      r.c = copy; held[key] = r; if (key !== iri) moved[iri] = key;
+    });
+    return { cat: Object.assign({}, o.cat, { components: comps, models: models }), moved: moved, held: held };
+  }
+  /* The differences between the user's copy of a part and the server's, in words. */
+  function partChanges(a, b) {
+    var out = [], text = function (v) { return Array.isArray(v) ? v.map(function (x) { return Array.isArray(x) ? x.filter(Boolean).join(' ') : String(x); }).sort().join('\n') : String(v == null ? '' : v); };
+    var names = { label: 'Name', definition: 'Definition', superClasses: 'Subclass of', domain: 'Starts from', range: 'Points to', body: 'Rule', sql: 'Source query', dataSource: 'Data source', vg: 'Virtual graph', subject: 'Identifier', bind: 'Columns mapped', extraClasses: 'Other classes' };
+    Object.keys(names).forEach(function (f) { var x = text(a[f]), y = text(b[f]); if (x !== y) out.push({ what: names[f], before: x, after: y }); });
+    if (!out.length) out.push({ what: 'Other statements about it', before: '', after: '' });
     return out;
   }
 
@@ -6240,6 +6337,16 @@ var GF = (function () {
       cart: arr(p.cart).map(String), choices: p.choices && typeof p.choices === 'object' ? Object.assign({}, p.choices) : {}, connections: conns, sample: !!p.sample };
     if (p.designer) out.designer = p.designer;
     if (p.catalog) out.catalog = p.catalog;
+    if (p.held && typeof p.held === 'object') {
+      var held = {};
+      Object.keys(p.held).forEach(function (k) {
+        var r = p.held[k];
+        if (!r || !r.c || typeof r.c !== 'object' || !r.c.kind) return;
+        held[k] = { c: r.c, m: r.m && typeof r.m === 'object' ? r.m : null, endpoint: String(r.endpoint || ''), db: String(r.db || ''),
+          state: /^(edited|gone|unchecked)$/.test(r.state) ? r.state : '', kept: !!r.kept, seen: String(r.seen || ''), dismissed: String(r.dismissed || ''), newIri: String(r.newIri || ''), cand: arr(r.cand).map(String) };
+      });
+      if (Object.keys(held).length) out.held = held;
+    }
     if (p.blocks && typeof p.blocks === 'object') out.blocks = { fill: p.blocks.fill !== false, whole: !!p.blocks.whole, skip: arr(p.blocks.skip).map(String) };
     if (p.notes && typeof p.notes === 'object') {
       var str = function (v) { return Array.isArray(v) ? v.map(String).join('\n') : String(v || ''); };
@@ -6362,7 +6469,7 @@ var GF = (function () {
     turtleToUpdate: turtleToUpdate, sourceInventory: sourceInventory, blockColumns: blockColumns, dataInventory: dataInventory, blocksFor: blocksFor, vgsToReadDirectly: vgsToReadDirectly, vgListNames: vgListNames, vgInfo: vgInfo,
     parseTurtle: parseTurtle, useCaseNotes: useCaseNotes, cleanNotes: cleanNotes, notesEmpty: notesEmpty, notesTurtle: notesTurtle, r2rmlRows: r2rmlRows, commentsOf: commentsOf, mappingPlan: mappingPlan, readServer: readServer, stepRequest: stepRequest,
     dataSourceDetails: dataSourceDetails, DEFAULT_SCHEMA_GRAPH: DEFAULT_SCHEMA_GRAPH, vgNames: vgNames, ruleTerms: ruleTerms, rulePrefixes: rulePrefixes, fromFile: fromFile,
-    readiness: readiness, libraryHealth: libraryHealth, trustOf: trustOf, makeProject: makeProject, readProject: readProject, PROJECT_FORMAT: PROJECT_FORMAT,
+    readiness: readiness, libraryHealth: libraryHealth, trustOf: trustOf, partSig: partSig, holdParts: holdParts, reconcileCart: reconcileCart, partChanges: partChanges, makeProject: makeProject, readProject: readProject, PROJECT_FORMAT: PROJECT_FORMAT,
     toSrs: toSrs, parseKeySets: parseKeySets, parseTableMetadata: parseTableMetadata, sqlColumnNames: sqlColumnNames, readSourceMeta: readSourceMeta, tableMeta: tableMeta,
     sourceKeySets: sourceKeySets, sameTable: sameTable, metaTableName: metaTableName, mappedTables: mappedTables, parseStoredQueries: parseStoredQueries,
     readStoredQueries: readStoredQueries, storedQueriesFor: storedQueriesFor, questionRows: questionRows
@@ -8006,6 +8113,52 @@ var GF_TESTS = (function () {
     t.ok(r.indexOf('core:fullName') > r.indexOf('core:name') && r.indexOf('core:fullName') >= 0, 'order ' + r.join(','));
   });
 
+  /* refresh: a server read compared with what the cart holds */
+  function freshCat(extra) {
+    var m = { id: 'db:s', database: 'sales', label: 'Sales' };
+    var cls = function (i, l, d) { return { kind: 'class', model: 'db:s', iri: i, label: l, triples: [{ s: i, p: 'urn:p:comment', o: d, lit: true }, { s: i, p: 'urn:p:see', o: '_:' + Math.random() }] }; };
+    var map = function (i, sql) { return { kind: 'mapping', model: 'db:s', iri: i, label: 'Orders', database: 'sales', vg: 'v', dataSource: 'd', sql: sql, subject: ['urn:x:Order', 'urn:o:{id}'], bind: [['urn:x:total', 'total']] }; };
+    var cat = { models: [m], components: [cls('urn:x:Order', 'Order', 'An order'), cls('urn:x:Item', 'Item', 'A line'), map('urn:graph-shop:mapping:v/1', 'SELECT * FROM o')], dataSources: {} };
+    if (extra) extra(cat, cls, map);
+    return cat;
+  }
+  var AT = function () { return 'http://s'; }, READ = { 'http://s': { dbs: { sales: true } } };
+  var CART = ['urn:x:Order', 'urn:x:Item', 'urn:graph-shop:mapping:v/1'];
+  function after(cat, held, read) { return GF.reconcileCart({ cat: cat, cart: CART, held: held, origin: AT, read: read || READ }); }
+  test('refresh: an unchanged read flags nothing, whatever the blank node labels', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT), r = after(freshCat(), held);
+    t.ok(CART.every(function (i) { return r.held[i] && r.held[i].state === ''; }), JSON.stringify(CART.map(function (i) { return r.held[i] && r.held[i].state; })));
+  });
+  test('refresh: an edited part is flagged and the cart keeps the earlier copy', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT);
+    var r = after(freshCat(function (c, cls) { c.components[0] = cls('urn:x:Order', 'Order', 'A sales order'); }), held);
+    t.ok(r.held['urn:x:Order'].state === 'edited' && !r.held['urn:x:Order'].kept && r.cat.components[0].triples[0].o === 'An order', 'edited: ' + r.held['urn:x:Order'].state);
+  });
+  test('refresh: a deleted part stays in the cart, flagged, with a same-named part offered', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT);
+    var r = after(freshCat(function (c, cls) { c.components.splice(1, 1, cls('urn:x:Item2', 'Item', 'A line')); }), held);
+    t.ok(r.held['urn:x:Item'].state === 'gone' && r.held['urn:x:Item'].cand[0] === 'urn:x:Item2' && r.cat.components.some(function (c) { return c.iri === 'urn:x:Item'; }), 'gone: ' + JSON.stringify(r.held['urn:x:Item']));
+  });
+  test('refresh: a database that was not read flags nothing as deleted', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT), empty = { models: [], components: [], dataSources: {} };
+    var r = after(empty, held, { 'http://s': { dbs: { other: true } } });
+    t.ok(!r.cat.components.length && CART.every(function (i) { return r.held[i].state === ''; }), 'flagged without reading');
+  });
+  test('refresh: a mapping block renamed by its position follows the cart, not the new neighbour', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT);
+    var r = after(freshCat(function (c, cls, map) { c.components[2] = map('urn:graph-shop:mapping:v/1', 'SELECT * FROM other'); c.components[2].subject = ['urn:x:Item', 'urn:i:{id}']; c.components.push(map('urn:graph-shop:mapping:v/2', 'SELECT * FROM o')); }), held);
+    t.ok(r.moved['urn:graph-shop:mapping:v/1'] === 'urn:graph-shop:mapping:v/2' && r.held['urn:graph-shop:mapping:v/2'].state === '', 'moved: ' + JSON.stringify(r.moved));
+  });
+  test('refresh: an unreadable virtual graph is not reported as a deletion', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT);
+    var r = after(freshCat(function (c) { c.components.pop(); }), held, { 'http://s': { dbs: { sales: true }, partial: true } });
+    t.ok(r.held['urn:graph-shop:mapping:v/1'].state === 'unchecked', r.held['urn:graph-shop:mapping:v/1'].state);
+  });
+  test('refresh: a saved project keeps the cart’s copies', function (t) {
+    var held = GF.holdParts(freshCat(), CART, {}, AT), p = GF.readProject(JSON.stringify(GF.makeProject({ cart: CART, held: held })));
+    t.ok(p.held && p.held['urn:x:Order'].c.label === 'Order', 'held lost');
+  });
+
   test('cart: a relationship without its classes reports both as missing', function (t) {
     var i = ix();
     var a = GF.assembleCart(i, [X(i, 'c360:placedOrder')]);
@@ -8859,6 +9012,125 @@ var GF_TESTS = (function () {
   return { cases: cases, run: run, asyncCases: asyncCases, runAsync: runAsync };
 })();
 </script>
+<script id="gf-help">
+/* The in-app help and release notes: the one place a user reads about the app. A new or changed
+   capability updates its section here in the same change; `covers` names the screens, tabs, menu
+   items and buttons a section explains. */
+var GF_HELP = (function () {
+  var APP_VERSION = '1.3.0';
+  var RELEASE_NOTES = [
+    { version: '1.3.0', date: '2026-12-22', title: 'Refresh from Stardog, and built-in help', items: [
+      '[[Refresh|refresh]] reads your signed-in servers again, so new and changed models, classes and mapping blocks appear while your work stays as it is.',
+      'When a part in your cart is edited or removed on the server, your cart shows it and you choose: {*Use the newer version*}, {*Keep mine*}, replace it with a similar part, or remove it.',
+      'The {*?*} button opens help for every screen and control, with these release notes.'
+    ] },
+    { version: '1.2.0', date: '2026-11-23', title: 'Table details and stored queries', items: [
+      '[[Source and table pages|data]] show each table’s columns, data types, unique keys and foreign keys, as the source describes them.',
+      'A competency or business question can name the stored queries that answer it; the [[Use cases tab|usecases]] shows their SPARQL.',
+      'Relationship names between the same two classes are drawn apart, so each can be read.'
+    ] },
+    { version: '1.1.0', date: '2026-11-19', title: 'Sample data and what a model is for', items: [
+      'A [[sample catalog|start]] of invented models lets you look around before connecting a server.',
+      'Write your use case’s [[purpose, questions and users|usecases]] on the cart; checkout writes them into the model, and a model’s page shows what it says about itself.',
+      'Every graph drawing is laid out so that boxes stay apart and related classes sit together.'
+    ] },
+    { version: '1.0.0', date: '2026-10-29', title: 'Shop your Stardog models', items: [
+      'Read models and mapping blocks from one or more Stardog servers, then search them or browse by database, model, class and data source.',
+      'Put parts in a [[cart|cart]], see them as one model, and see which parts have data behind them.',
+      '[[Check out|checkout]] into a database with its reasoning schema and virtual graphs, or rehearse it without a server.',
+      'Open and save Designer projects, and download your cart as Turtle, SMS2 and Stardog rules.'
+    ] }
+  ];
+
+  var GROUPS = [['start', 'Getting started'], ['find', 'Finding parts'], ['cart', 'Your cart and model'], ['out', 'Checkout and files'], ['ref', 'Reference']];
+  var DOCS = [
+    { id: 'start', group: 'start', title: 'What this is', covers: ['view:home', 'button:brand', 'menu:samples'],
+      where: 'The app’s name, top left, returns to the home page.',
+      body: '<p>Earlier projects left behind model parts: classes, relationships, attributes, rules, and the mappings that fill them with data from source systems. Find the parts you can reuse, put them in your cart, see how they fit together and which have data behind them, then check out to create a new knowledge graph with a guide describing what it holds.</p>' +
+        '<p>The usual order: connect a server, find parts, add them to your cart, look at the assembled model, check out.</p>' +
+        '<p>The <b>home page</b> lists each database with its models and how many parts of each kind it holds, then the most reused parts. Click a row to see its models.</p>' +
+        '<p><b>Sample data.</b> A first visit shows invented models, marked <i>Sample data</i>. Your own models replace them once read. <i>Hide samples</i> or <i>Show samples</i> is in the ☰ menu.</p>' },
+    { id: 'connect', group: 'start', title: 'Connecting to Stardog', covers: ['view:connect', 'view:start', 'button:connBtn', 'menu:connect'],
+      where: '<i>Connections</i>, top right, or in the ☰ menu.',
+      body: '<p><i>+ Add a connection</i> takes a server address and either a username and password or a token. <i>Import connection file…</i> fills the form from a YAML file; <i>Download a connection template</i> gives you one to fill in.</p>' +
+        '<p>Signing in only lists the databases. Tick the ones you want (filter, <i>Select shown</i>, <i>Clear</i>) and choose <i>Read</i>. Each reasoning schema of a database is a model. Mapping blocks come from the server’s catalog database and, for any virtual graph the catalog does not cover, from the virtual graph itself. Several servers can be connected at once; <i>Remove</i> drops one and what was read from it.</p>' +
+        '<p>The server must allow requests from this page. Passwords and tokens stay in this page’s memory and are gone when you close it. Server addresses, sign-in names, chosen databases and your cart are kept in this browser; after a reload, sign in again and the same databases are read. <i>Start over</i> forgets the saved work.</p>' },
+    { id: 'refresh', group: 'start', title: 'Refreshing from the server', covers: ['button:refresh'],
+      where: '<i>Connections</i>: <i>Refresh</i> on a server, or <i>Refresh all</i>.',
+      body: '<p>Refresh reads the server again: its list of databases, then the databases you chose. New and changed models, classes, relationships, attributes, rules and mapping blocks appear. Your cart, use case name, notes and choices stay. A database that is new on the server is named under that server; tick it and <i>Read</i> to add it.</p>' +
+        '<p><b>If something in your cart changed.</b> Nothing leaves your cart without your say. The cart button shows a dot, and your cart, the assembled view and checkout list each affected part:</p>' +
+        '<table class="parts"><tr><td><b>Edited</b></td><td><i>What changed</i> shows your copy beside the server’s. <i>Use the newer version</i>, <i>Keep mine</i> or <i>Remove from cart</i>.</td></tr>' +
+        '<tr><td><b>No longer there</b></td><td><i>Keep it anyway</i>, <i>Replace with</i> a similar part when there is one, or <i>Remove from cart</i>.</td></tr></table>' +
+        '<p>A part you keep is marked <i>your earlier copy</i>; checkout and downloads use it as you had it. You can change your mind later from the list of kept parts in your cart. A part marked <i>not checked</i> belongs to a virtual graph that could not be read; refresh again later.</p>' +
+        '<p>If a server cannot be reached, what was read before stays as it was.</p>' },
+    { id: 'search', group: 'find', title: 'Search and browse', covers: ['view:search', 'view:models', 'key:/'],
+      where: 'The search box, and the row of tabs under it.',
+      body: '<p>Type to search names and descriptions; <kbd>/</kbd> jumps to the box. The tabs browse databases, models, each kind of part, data sources, tables, virtual graphs and mapping blocks; while you search, each tab counts its matches.</p>' +
+        '<p>Narrow results with <i>Filters</i> (model, data source), sort by best match, most reused or name, and use <i>+ Add all</i> to put what is listed in your cart. A part that several models define is listed once.</p>' },
+    { id: 'part', group: 'find', title: 'A part’s page', covers: ['view:item'],
+      where: 'Click any part’s name.',
+      body: '<p>The full description, where the part fits (superclasses, subclasses, relationships, attributes, rules), its mapping blocks, the parts often added with it, and its Turtle. <i>About this part</i> notes anything to weigh before reusing it.</p>' +
+        '<p>The box at the side shows its model and database. <i>Add to cart</i> adds it; <i>Requires</i> lists what it refers to, ticked, so <i>Add with selected</i> brings them along.</p>' },
+    { id: 'compare', group: 'find', title: 'Comparing definitions and mappings', covers: ['view:compare'],
+      where: '<i>Compare</i> on a part’s page, or right-click a part and choose <i>Compare alternatives</i>.',
+      body: '<p>When several models define a term, or several mapping blocks fill it, they are shown side by side with the differences marked. <i>Use this definition</i> chooses the one your model and its downloads contain.</p>' },
+    { id: 'model', group: 'find', title: 'A model’s page', covers: ['view:model', 'mtab:parts', 'mtab:diagram', 'mtab:turtle', 'mtab:mappings', 'mtab:usecases'],
+      where: 'Click a model’s name.',
+      body: '<p><i>Parts</i> lists everything in the model; <i>Diagram</i> draws its classes; <i>Turtle</i> is the model as text; <i>Mapping blocks</i> shows the SMS2 of each virtual graph; <i>Use cases</i> shows what the model says it is for. <i>+ Add the whole model</i> puts all of it in your cart.</p>' },
+    { id: 'map', group: 'find', title: 'Model map', covers: ['view:global', 'button:globalBtn'],
+      where: '<i>Model map</i>, top right.',
+      body: '<p><i>Classes</i> draws every class, coloured by the model that defines it. <i>Models</i> draws one box per model, with an arrow from a model to each one whose classes it reuses. Click a model in the legend to hide or show it.</p>' },
+    { id: 'data', group: 'find', title: 'Data sources, tables and virtual graphs', covers: ['view:sources', 'view:source', 'view:tables', 'view:table', 'view:vgs', 'view:vg'],
+      where: 'The <i>Data sources</i>, <i>Tables</i> and <i>Virtual graphs</i> tabs.',
+      body: '<p>Start from the data: each page shows which classes its tables fill, and <i>+ Add</i> puts those mapping blocks and what they fill in your cart.</p>' +
+        '<p>Source and table pages show columns, data types and keys where the source describes them. This is read once and kept in this browser; a source page can read it again, and the Data sources list can read all of them, with a button to stop.</p>' },
+    { id: 'mappings', group: 'find', title: 'Mapping diagrams', covers: ['view:mappings'],
+      where: 'Right-click a part and choose <i>Show mappings</i>.',
+      body: '<p>Tables on one side, the model on the other, a line for each column. Point at a line, block or table to light up what belongs to it. The list below opens each block’s SMS2.</p>' },
+    { id: 'gaps', group: 'find', title: 'Gaps and overlaps', covers: ['view:gaps', 'menu:gaps'],
+      where: '☰ menu.',
+      body: '<p>Things that could surprise someone reusing these models: parts attached to no class, one name used twice, terms defined differently, classes nothing fills with data, and mappings that create data no model defines.</p>' },
+    { id: 'cart', group: 'cart', title: 'Your cart', covers: ['button:cartBtn'],
+      where: 'The cart button, top right.',
+      body: '<p>Everything you chose, by kind, with a mark for whether data is behind it. Remove parts with ✕ or <i>Empty cart</i>. The panel says when something your parts refer to is missing, how ready the cart is, and leads to the assembled view and to checkout.</p>' },
+    { id: 'canvas', group: 'cart', title: 'The drawing of your model', covers: ['canvas:dock', 'canvas:gestures'],
+      where: '<i>Your model</i>, the panel at the bottom; drag its top edge to resize it.',
+      body: '<p>Parts you added are solid. Nearby parts you have not added are faded, more the further they are from what you chose; a relationship between two classes you already have is the most visible. Suggested mapping blocks appear beside what they would fill.</p>' +
+        '<table class="parts"><tr><td><b>Drag the background</b></td><td>Move around.</td></tr><tr><td><b>Mouse wheel</b></td><td>Zoom.</td></tr><tr><td><b>Drag a box</b></td><td>Place it where you like.</td></tr>' +
+        '<tr><td><b>Click a faded box</b></td><td>Offers to add it.</td></tr><tr><td><b>Click a solid box</b></td><td>Shows its details.</td></tr>' +
+        '<tr><td><b>Right-click</b> a class, attribute or line</td><td>Add to or remove from the cart, add its attributes, show mappings, compare, open details.</td></tr></table>' },
+    { id: 'assemble', group: 'cart', title: 'The assembled view', covers: ['view:assemble', 'atab:ready', 'atab:coverage', 'atab:missing', 'atab:turtle', 'atab:mappings'],
+      where: '<i>See it assembled</i> in your cart.',
+      body: '<p>Name your use case at the top. The drawing is beside these tabs:</p>' +
+        '<table class="parts"><tr><td><b>Readiness</b></td><td>A score and what is left: missing parts, data behind each part, choices between definitions, and sources that identify a thing differently.</td></tr>' +
+        '<tr><td><b>Data</b></td><td>Which parts have data, and the mapping blocks that could supply the rest.</td></tr>' +
+        '<tr><td><b>Missing</b></td><td>Parts your cart refers to but does not hold, with <i>Add all</i>.</td></tr>' +
+        '<tr><td><b>Model</b></td><td>The Turtle that will be written.</td></tr>' +
+        '<tr><td><b>Mapping blocks</b></td><td>The blocks checkout writes, by source. <i>Keep</i> or <i>Leave out</i> a block added for you, choose whether blocks are added for you, and whether only the statements your cart uses are written.</td></tr>' +
+        '<tr><td><b>Use cases</b></td><td>What the model is for.</td></tr></table>' },
+    { id: 'usecases', group: 'cart', title: 'Saying what a model is for', covers: ['atab:usecases'],
+      where: 'The <i>Use cases</i> tab of the assembled view, and of a model’s page.',
+      body: '<p>Write the purpose, use cases, business questions, competency questions and the roles that use the model. A question can name the stored query that answers it. Checkout writes all of this into the model, so the next person sees it. On a model’s page, a question’s stored query opens to show its SPARQL.</p>' },
+    { id: 'checkout', group: 'out', title: 'Checkout', covers: ['checkout'],
+      where: '<i>Checkout →</i> in your cart or the assembled view.',
+      body: '<p><b>Destination:</b> a name, the server (or a rehearsal, which sends nothing), a new database (the default) or an existing one, and the names of the model graph and reasoning schema. <b>Data:</b> one virtual graph per source system, with the mapping blocks your cart needs. <b>Review:</b> every request, and a preview of the guide.</p>' +
+        '<p>Checkout writes your model with a record of who deployed what, registers the reasoning schema, creates the virtual graphs and reads everything back. An existing graph or schema is only replaced if you allow it. Each source system must already be registered on the server. Afterwards, download the guide, model, mappings and record, or <i>Read it into the shop</i>.</p>' },
+    { id: 'files', group: 'out', title: 'Projects, downloads and Designer', covers: ['button:exportBtn', 'button:importBtn', 'export:ttl', 'export:sms', 'export:srs', 'export:designer', 'export:project', 'export:open', 'export:opendesigner'],
+      where: 'The download and open buttons, top right.',
+      body: '<p><b>Download your cart</b> as a model (Turtle), mapping blocks (SMS2), rules (Stardog rules) or a Designer project.</p>' +
+        '<p><b>Save project</b> keeps your use case, cart, choices and connection addresses in a file, with a copy of each cart part, including a mapping block’s source query. Tick <i>include the catalog</i> so someone without a server can browse it. Passwords and tokens are never saved.</p>' +
+        '<p><b>Open</b> a saved project, or a Designer project: its model and mappings join what you can shop.</p>' },
+    { id: 'kinds', group: 'ref', title: 'Kinds of parts and data marks', covers: ['kinds'],
+      where: 'Lists, cards and the drawing.', body: '{KINDS}<h4>Data behind your model</h4>{COVERAGE}' },
+    { id: 'screen', group: 'ref', title: 'Menu, log and shortcuts', covers: ['button:menuBtn', 'menu:theme', 'menu:help', 'button:helpBtn', 'button:consoleToggle', 'key:Escape', 'key:Ctrl+Shift+D'],
+      where: 'Top right, and the <i>Log</i> bar at the bottom.',
+      body: '<p>The <b>☰ menu</b> holds Connections, Gaps and overlaps, the samples switch and light or dark mode. <b>?</b> opens this help.</p>' +
+        '<p>The <b>Log</b> shows what happened (<i>Activity</i>) and each request sent to a server (<i>Requests</i>), with <i>Copy</i> and <i>Clear</i>.</p>' +
+        '<p><kbd>/</kbd> search · <kbd>Esc</kbd> close a panel or menu · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> diagnostics.</p>' }
+  ];
+  return { APP_VERSION: APP_VERSION, RELEASE_NOTES: RELEASE_NOTES, GROUPS: GROUPS, DOCS: DOCS };
+})();
+</script>
 <script id="gf-ui">
 (function () {
   'use strict';
@@ -8881,7 +9153,8 @@ var GF_TESTS = (function () {
     source: null,        // 'sample' | 'live' | 'designer'
     conns: [], profiles: {}, connForm: null, designerCat: null,
     dock: { open: false, touched: false }, global: { mode: 'classes', hidden: {} },
-    start: { filter: '' }, wantCart: [], savedChoices: null, snap: false, noSave: false
+    start: { filter: '' }, wantCart: [], savedChoices: null, snap: false, noSave: false,
+    held: {}, refreshing: false // copies of the cart's parts as accepted (GF.reconcileCart)
   };
   function noFacets() { return { kinds: [], models: [], sources: [] }; }
   /* Model colours for the all-models view: categorical, kept clear of the amber and red that mean
@@ -8921,6 +9194,97 @@ var GF_TESTS = (function () {
     }).join('') || '<div class="dim">Nothing yet.</div>';
   }
 
+  /* ------------------------------------------------------------------ parts that changed on the server */
+  function originOf(iri) { var c = liveConns().filter(function (x) { return x.catalog.components.some(function (p) { return p.iri === iri; }); })[0]; return c ? c.endpoint : ''; }
+  function wanted() { return S.cart.concat(S.wantCart.filter(function (i) { return !inCart(i); })); }
+  function snapshotCart() { S.held = GF.holdParts(S.catalog, wanted(), S.held, originOf); }
+  function readScope() {
+    var out = {};
+    liveConns().forEach(function (c) {
+      var dbs = {}; (c.judged || c.loaded).forEach(function (d) { dbs[d] = true; });
+      out[c.endpoint] = { dbs: dbs, partial: !!c.partial };
+    });
+    return out;
+  }
+  function heldState(i) { var r = S.held[i]; return r ? r.state : ''; }
+  function flagged() { return S.cart.filter(function (i) { var r = S.held[i]; return r && (r.state === 'edited' || r.state === 'gone') && !r.kept; }); }
+  function keptParts() { return S.cart.filter(function (i) { var r = S.held[i]; return r && (r.state === 'edited' || r.state === 'gone') && r.kept; }); }
+  function heldTag(i) {
+    var r = S.held[i]; if (!r || !r.state) return '';
+    var word = r.state === 'unchecked' ? 'not checked' : r.kept ? 'your earlier copy' : r.state === 'gone' ? 'no longer in Stardog' : 'changed in Stardog';
+    var help = r.state === 'unchecked' ? 'Part of the last read failed, so this part could not be compared. Your copy is unchanged.' : r.kept ? 'You chose to keep this as you had it.' : 'Open your cart to choose what to do.';
+    return '<span class="heldtag' + (r.kept || r.state === 'unchecked' ? ' quiet' : '') + '" title="' + esc(help) + '">' + word + '</span>';
+  }
+  function serverPart(iri) {
+    var out = null;
+    liveConns().forEach(function (c) { if (!out) out = c.catalog.components.filter(function (p) { return p.iri === iri; })[0] || null; });
+    return out;
+  }
+  function heldButton(action, iri, label, cls, to) { return '<button class="small' + (cls ? ' ' + cls : '') + '" data-held="' + action + '" data-iri="' + esc(iri) + '"' + (to ? ' data-to="' + esc(to) + '"' : '') + '>' + esc(label) + '</button>'; }
+  function heldRow(i) {
+    var r = S.held[i], name = r.c.label || GF.localName(i), h = ['<div class="heldrow"><div><b data-open="' + esc(i) + '">' + esc(name) + '</b> <span class="dim small">' + esc(K[r.c.kind].label.toLowerCase()) + '</span> ' +
+      (r.state === 'gone' ? 'is no longer in Stardog.' : 'was edited in Stardog.') + '</div>'];
+    var now = r.state === 'edited' ? serverPart(r.newIri) : null;
+    if (now) h.push('<details><summary class="small">What changed</summary><table class="parts small"><tr><th></th><th>In your cart</th><th>In Stardog now</th></tr>' +
+      GF.partChanges(r.c, now).map(function (d) { return '<tr><td><b>' + esc(d.what) + '</b></td><td class="chg">' + esc(d.before) + '</td><td class="chg">' + esc(d.after) + '</td></tr>'; }).join('') + '</table></details>');
+    h.push('<div class="row wrap" style="margin-top:4px">');
+    if (r.state === 'edited') h.push(heldButton('newer', i, 'Use the newer version', 'primary'));
+    if (!r.kept) h.push(heldButton('keep', i, r.state === 'gone' ? 'Keep it anyway' : 'Keep mine'));
+    if (r.state === 'gone') r.cand.forEach(function (n) { var p = serverPart(n); if (p) h.push(heldButton('replace', i, 'Replace with ' + p.label, '', n)); });
+    h.push(heldButton('remove', i, 'Remove from cart', 'ghost') + '</div></div>');
+    return h.join('');
+  }
+  function heldHtml() {
+    var f = flagged(), k = keptParts(), h = [];
+    if (f.length) h.push('<div class="notice warn heldbox"><b>' + plural(f.length, 'part') + ' of your cart ' + (f.length === 1 ? 'has' : 'have') + ' changed in Stardog.</b> Your cart is as you left it until you choose. A part you keep goes into checkout and downloads as you had it.' + f.map(heldRow).join('') + '</div>');
+    if (k.length) h.push('<details class="notice heldbox"><summary>' + plural(k.length, 'part') + ' kept as you had ' + (k.length === 1 ? 'it' : 'them') + '</summary>' + k.map(heldRow).join('') + '</details>');
+    return h.join('');
+  }
+  function resolveHeld(action, iri, to) {
+    var r = S.held[iri]; if (!r) return;
+    var name = r.c.label || GF.localName(iri);
+    if (action === 'keep') { r.kept = true; r.dismissed = r.seen; log('action', 'Kept ' + name + ' as it was in your cart'); redraw(); return; }
+    var next = action === 'newer' ? r.newIri : action === 'replace' ? to : '';
+    delete S.held[iri];
+    S.cart = S.cart.map(function (i) { return i === iri ? next : i; }).filter(function (i, n, a) { return i && a.indexOf(i) === n; });
+    log('action', action === 'remove' ? 'Removed from cart: ' + name : action === 'replace' ? 'Replaced ' + name + ' in your cart' : 'Took the newer version of ' + name);
+    rebuildCatalog(true);
+    redraw();
+  }
+  /* The page, plus the checkout panel when it is open (it is not part of the page). */
+  function redraw() { refresh(); if (S.co && $('#layer .modal[aria-label="Checkout"]')) renderCheckout(); }
+  /* Read signed-in servers again: the database list, then the databases already chosen. */
+  function refreshServers(list) {
+    if (S.refreshing || !list.length) return;
+    S.refreshing = true;
+    snapshotCart();
+    var iris = function () { var o = {}; list.forEach(function (c) { if (c.catalog) c.catalog.components.forEach(function (p) { o[p.iri] = true; }); }); return o; };
+    var before = iris(), failed = [], chain = Promise.resolve();
+    refresh();
+    list.forEach(function (c) {
+      chain = chain.then(function () {
+        c.refreshed = '';
+        return sd(c, 'GET', '/admin/databases').then(function (t) {
+          var j = JSON.parse(t), dbs = (Array.isArray(j) ? j : j.databases || []).map(function (d) { return typeof d === 'string' ? d : d.name; }).filter(Boolean).sort();
+          var fresh = dbs.filter(function (d) { return c.dbs.indexOf(d) < 0 && d !== c.catalogDb; });
+          c.dbs = dbs; c.error = '';
+          return readDatabases(c, { stay: true, refresh: true }).then(function (ok) {
+            if (ok === false) { failed.push(c.name); return; }
+            c.refreshed = 'Refreshed at ' + new Date().toTimeString().slice(0, 5) + (fresh.length ? '. New on this server: ' + fresh.join(', ') : '');
+          });
+        }, function (e) { c.error = describeFailure(e); failed.push(c.name); });
+      });
+    });
+    chain.then(function () {
+      S.refreshing = false;
+      var after = iris(), added = Object.keys(after).filter(function (i) { return !before[i]; }).length, lost = Object.keys(before).filter(function (i) { return !after[i]; }).length, f = flagged().length;
+      var msg = failed.length ? 'Could not refresh ' + esc(failed.join(', ')) + '. What was read before is unchanged.' : 'Refreshed. ' + (added || lost ? plural(added, 'new part') + ', ' + lost + ' no longer there.' : 'No parts added or removed.');
+      log('action', failed.length ? 'Refresh failed for ' + failed.join(', ') : 'Refreshed ' + plural(list.length, 'server') + ': ' + added + ' new, ' + lost + ' no longer there, ' + f + ' in your cart to look at');
+      toast(msg + (f ? ' ' + plural(f, 'part') + ' of your cart changed. <a data-cart>Review</a>' : ''), failed.length || f ? 'warn' : '');
+      redraw();
+    });
+  }
+
   /* ------------------------------------------------------------------ cart */
   function inCart(i) { return S.cart.indexOf(i) >= 0; }
   function lbl(i) { var c = S.ix.byIri[i]; return c ? c.label : GF.localName(i); }
@@ -8928,6 +9292,7 @@ var GF_TESTS = (function () {
     var added = iris.filter(function (i) { return S.ix.byIri[i] && !inCart(i); });
     if (!added.length) { if (!quiet) toast('Already in your cart.'); return; }
     S.cart = S.cart.concat(added);
+    snapshotCart();
     if (!S.dock.touched) S.dock.open = true;
     log('action', 'Added to cart: ' + added.map(lbl).join(', '));
     if (!quiet) toast('Added ' + (added.length === 1 ? '<b>' + esc(lbl(added[0])) + '</b>' : added.length + ' components') + ' to your cart. <a data-cart>View cart</a>');
@@ -8936,7 +9301,10 @@ var GF_TESTS = (function () {
   function removeFromCart(iris) {
     S.cart = S.cart.filter(function (i) { return iris.indexOf(i) < 0; });
     log('action', 'Removed from cart: ' + iris.map(lbl).join(', '));
-    refresh();
+    // a copy kept of a part the server changed goes with it, and the server's version shows again
+    var held = iris.filter(heldState);
+    held.forEach(function (i) { delete S.held[i]; });
+    if (held.length) rebuildCatalog(true); else refresh();
   }
   function assembly() { return GF.assembleCart(S.ix, S.cart); }
   /* How mapping blocks are chosen for checkout and the Designer export (Mapping blocks tab). */
@@ -8944,9 +9312,10 @@ var GF_TESTS = (function () {
   function updateCartButton() {
     $('#cartCount').textContent = S.cart.length;
     var a = assembly(), btn = $('#cartBtn'), dot = $('.alert', btn);
-    if (a.missing.length && !dot) { dot = document.createElement('span'); dot.className = 'alert'; btn.appendChild(dot); }
-    if (!a.missing.length && dot) dot.remove();
-    if (dot) dot.title = a.missing.length + ' missing component(s)';
+    var changed = flagged().length, need = a.missing.length || changed;
+    if (need && !dot) { dot = document.createElement('span'); dot.className = 'alert'; btn.appendChild(dot); }
+    if (!need && dot) dot.remove();
+    else if (dot) dot.title = [a.missing.length ? a.missing.length + ' missing component(s)' : '', changed ? changed + ' changed in Stardog' : ''].filter(Boolean).join(', ');
   }
 
   /* ------------------------------------------------------------------ small renderers */
@@ -9003,11 +9372,14 @@ var GF_TESTS = (function () {
     var r = route(), main = $('#main');
     var view = r.parts[0] || 'home';
     closeCtx();
-    if (!S.ix || view === 'connect') { document.body.dataset.view = 'start'; main.innerHTML = renderStart(); renderTabs('start', r); updateChrome(); scheduleSave(); return; }
+    if (!S.ix || view === 'connect') { document.body.dataset.view = 'start'; main.innerHTML = renderStart(); renderTabs('start', r); updateChrome(); if (S.ix) { if (S.drawer) renderDrawer(); updateCartButton(); } scheduleSave(); return; }
     document.body.dataset.view = view;
     if (view === 'search') { S.q = r.params.get('q') || ''; if ($('#q') !== document.activeElement) $('#q').value = S.q; main.innerHTML = renderSearch(); }
-    else if (view === 'item' && S.ix.byIri[r.parts[1]]) main.innerHTML = renderItem(r.parts[1]);
-    else if (view === 'model' && S.ix.models[r.parts[1]]) main.innerHTML = renderModel(r.parts[1]);
+    else if (view === 'item' && S.ix.byIri[r.parts[1]]) main.innerHTML = (heldState(r.parts[1]) ? '<div class="notice warn">This page shows the copy in your cart. ' + heldTag(r.parts[1]) + ' <a data-cart>Your cart</a></div>' : '') + renderItem(r.parts[1]);
+    else if (view === 'model' && S.ix.models[r.parts[1]]) {
+      var copies = GF.modelMembers(S.ix, r.parts[1]).filter(function (p) { return heldState(p.iri) === 'gone' || heldState(p.iri) === 'edited'; }).length;
+      main.innerHTML = (copies ? '<div class="notice warn">' + plural(copies, 'part') + ' shown here ' + (copies === 1 ? 'is the copy' : 'are copies') + ' held in your cart, not what Stardog has now. <a data-cart>Your cart</a></div>' : '') + renderModel(r.parts[1]);
+    }
     else if (view === 'compare' && S.ix.byIri[r.parts[1]]) main.innerHTML = renderCompare(r.parts[1]);
     else if (view === 'assemble') { main.innerHTML = renderAssemble(); mountAssembleGraph(); }
     else if (view === 'global') { main.innerHTML = renderGlobal(); mountGlobalGraph(); }
@@ -10277,6 +10649,7 @@ var GF_TESTS = (function () {
       '<span class="chip">' + a.items.length + ' components</span>' + (a.items.length ? '<button class="chip ready" data-atab="ready" title="What is left to do before checkout"><b>' + rd.score + '%</b> ready</button>' : '') +
       '<span class="chip" title="Classes, relationships and attributes that have a source of data, counting the mapping blocks checkout adds">' + a.elements.filter(function (x) { var s = a.coverage[x.iri].state; return s === 'mapped' || s === 'inferred' || s === 'viaSub' || rd.blocks.covered[x.iri]; }).length + ' of ' + a.elements.length + ' backed by data</span><span class="spacer"></span>' +
       '<button class="primary" data-checkout' + (a.items.length ? '' : ' disabled title="Add components to your cart first"') + '>Checkout →</button></div>');
+    h.push(heldHtml());
     h.push('<div class="asmbody"><div class="canvaswrap" id="asmCanvas"></div><div class="side">');
     var tabs = [['ready', 'Readiness'], ['coverage', 'Data'], ['missing', 'Missing (' + uniqMissing(a).length + ')'], ['turtle', 'Model'], ['mappings', 'Mapping blocks'], ['usecases', 'Use cases']];
     h.push('<div class="tabs">' + tabs.map(function (t) { return '<button data-atab="' + t[0] + '" class="' + (S.asm.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div class="pane">');
@@ -10434,6 +10807,7 @@ var GF_TESTS = (function () {
     h.push('<div class="scrim" data-closelayer></div><aside class="drawer" role="dialog" aria-label="Cart"><header><h2 class="grow">Your cart <span class="dim">' + a.items.length + '</span></h2><button class="ghost" data-closelayer title="Close">✕</button></header><div class="body">');
     if (S.wantCart.length) h.push('<div class="notice">' + plural(S.wantCart.length, 'more part') + ' of your cart ' + (S.wantCart.length === 1 ? 'comes' : 'come') + ' from databases that have not been read. They return when those databases are read.' +
       '<div class="row" style="margin-top:6px"><button class="small" data-goconnect>Connections</button><button class="small ghost" data-forgetwant>Forget them</button></div></div>');
+    h.push(heldHtml());
     if (!a.items.length) h.push('<div class="empty">Your cart is empty.<br>Search for a class or start from a use case.</div>');
     else {
       var um = uniqMissing(a);
@@ -10442,7 +10816,7 @@ var GF_TESTS = (function () {
         var g = a.byKind[k]; if (!g.length) return;
         h.push('<div class="cartgroup"><h4>' + esc(K[k].plural) + ' · ' + g.length + '</h4>' + g.map(function (c) {
           var cv = a.coverage[c.iri];
-          return '<div class="cartline">' + (cv ? covDot(cv.state) : '') + '<div class="txt"><div class="lbl" data-open="' + esc(c.iri) + '">' + esc(c.label) + '</div><div class="small dim">' + esc(modelName(c.model)) + '</div></div>' +
+          return '<div class="cartline">' + (cv ? covDot(cv.state) : '') + '<div class="txt"><div class="lbl" data-open="' + esc(c.iri) + '">' + esc(c.label) + '</div><div class="small dim">' + esc(modelName(c.model)) + ' ' + heldTag(c.iri) + '</div></div>' +
             '<button class="ghost small" data-remove="' + esc(c.iri) + '" title="Remove">✕</button></div>';
         }).join('') + '</div>');
       });
@@ -10659,7 +11033,9 @@ var GF_TESTS = (function () {
     var signedOut = !c.dbs.length;
     var h = ['<section class="panel conn" data-conn="' + esc(c.id) + '"><div class="row wrap"><div class="grow"><h2 style="margin:0">' + esc(c.name) + '</h2>' +
       '<div class="small dim mono">' + esc(c.endpoint) + (c.authMode === 'jwt' ? ' · token' : c.username ? ' · ' + esc(c.username) : '') + '</div></div>' + (signedOut ? '<span class="cstat">Not signed in</span>' : connStatus(c)) +
+      (signedOut ? '' : '<button class="small" data-refresh="' + esc(c.id) + '"' + (S.refreshing || c.busy ? ' disabled' : '') + ' title="Read this server again, for new or changed models and mapping blocks">Refresh</button>') +
       '<button class="small' + (signedOut ? ' primary' : '') + '" data-connedit="' + esc(c.id) + '">' + (signedOut ? 'Sign in' : 'Sign in again') + '</button><button class="small ghost" data-connremove="' + esc(c.id) + '" title="Remove this connection and what was read from it">Remove</button></div>'];
+    if (c.refreshed) h.push('<div class="small muted" style="margin-top:6px">' + esc(c.refreshed) + '</div>');
     if (signedOut) {
       var want = Object.keys(c.pick).filter(function (d) { return c.pick[d]; });
       if (want.length) h.push('<p class="small muted" style="margin:10px 0 0">After you sign in, ' + plural(want.length, 'database') + ' you chose ' + (want.length === 1 ? 'is' : 'are') + ' read again: <span class="mono">' + esc(want.join(', ')) + '</span></p>');
@@ -10692,10 +11068,10 @@ var GF_TESTS = (function () {
       h.push('<section class="panel"><h2>Welcome back</h2><p style="margin:0 0 10px">' + (S.asm.title ? '<b>' + esc(S.asm.title) + '</b>. ' : '') + (S.wantCart.length ? plural(S.wantCart.length, 'part') + ' in your cart. ' : '') +
         (waiting.length ? 'Sign in to ' + esc(waiting.map(function (c) { return c.name; }).join(', ')) + ' and the databases you chose are read again.' : '') + '</p><button class="small ghost" data-startover>Start over</button></section>');
     }
-    h.push('<div class="row wrap" style="margin:14px 0"><button class="primary" data-connadd>+ Add a connection</button><button data-connfile>Import connection file…</button><button data-openproject>Open a saved project…</button><button class="ghost small" data-conntemplate title="A file to fill in with your server’s address, then import">Download a connection template</button>' +
+    h.push('<div class="row wrap" style="margin:14px 0"><button class="primary" data-connadd>+ Add a connection</button>' + (deployable().length ? '<button data-refresh="all"' + (S.refreshing ? ' disabled' : '') + ' title="Read every signed-in server again, for new or changed models and mapping blocks">Refresh all</button>' : '') + '<button data-connfile>Import connection file…</button><button data-openproject>Open a saved project…</button><button class="ghost small" data-conntemplate title="A file to fill in with your server’s address, then import">Download a connection template</button>' +
       (Object.keys(S.profiles).length ? '<span class="small dim">' + Object.keys(S.profiles).length + ' saved connection' + (Object.keys(S.profiles).length === 1 ? '' : 's') + ' imported</span><button class="ghost small" data-clearcreds>Forget imported connections</button>' : '') + '</div>');
     S.conns.forEach(function (c) { h.push(renderConnPanel(c)); });
-    h.push('<p class="small dim">Passwords and tokens stay in this page’s memory and are gone when you close it. Server addresses, sign-in names, the databases you chose and your cart are kept in this browser, so you can pick up where you left off.</p>');
+    h.push('<p class="small dim">Passwords and tokens stay in this page’s memory and are gone when you close it. Server addresses, sign-in names, the databases you chose and your cart (with a copy of each part in it) are kept in this browser, so you can pick up where you left off.</p>');
     h.push('<section class="panel"><h2>Or work without a server</h2><div class="row wrap"><button data-opendesigner>Open Designer project files…</button><button data-usesample>Explore the sample catalog</button></div></section></div>');
     return h.join('');
   }
@@ -10802,32 +11178,45 @@ var GF_TESTS = (function () {
   }
   /* Read the chosen databases: their reasoning schemas become models; the catalog is read only for
      virtual graphs that belong to them. */
-  function readDatabases(c) {
+  function readDatabases(c, opts) {
+    opts = opts || {};
     var dbs = c.dbs.filter(function (d) { return c.pick[d] && d !== c.catalogDb; });
-    if (!dbs.length || c.busy) return;
+    var picked = Object.keys(c.pick).filter(function (d) { return c.pick[d] && d !== c.catalogDb; });
+    // on a refresh, chosen databases that are all gone still count as read: their parts are no longer there
+    if ((!dbs.length && !(opts.refresh && picked.length)) || c.busy) return Promise.resolve();
+    snapshotCart();
     c.busy = true; c.error = ''; c.progress = []; refresh();
+    var partial = false;
     var gone = Object.keys(c.pick).filter(function (d) { return c.pick[d] && c.dbs.indexOf(d) < 0; });
     if (gone.length) progress(c, 'Chosen earlier but no longer on this server: ' + gone.join(', '), true);
     var io = { get: function (path, accept) { return sd(c, 'GET', path, null, accept); }, query: function (db, q) { return sparql(c, db, q); },
       post: function (path, body, accept, ct) { return sd(c, 'POST', path, body, accept, ct); },
-      progress: function (text, bad) { progress(c, text, bad); }, why: describeFailure };
-    GF.readServer(io, { dbs: dbs, allDbs: c.dbs, catalogDb: c.catalogDb, endpoint: c.endpoint, meta: metaOpts(c) }).then(function (cat) {
+      progress: function (text, bad) { progress(c, text, bad); }, why: describeFailure, partial: function () { partial = true; } };
+    var read = dbs.length ? GF.readServer(io, { dbs: dbs, allDbs: c.dbs, catalogDb: c.catalogDb, endpoint: c.endpoint, meta: metaOpts(c) }) :
+      Promise.resolve({ models: [], components: [], dataSources: {}, log: [], dataBase: 'https://data.example.com/' });
+    return read.then(function (cat) {
       cat.models.forEach(function (m) { m.server = c.name; });
-      c.catalog = cat; c.loaded = dbs.slice(); c.busy = false;
+      c.catalog = cat; c.loaded = dbs.slice(); c.judged = picked; c.partial = partial; c.busy = false;
       log('action', 'Read ' + dbs.length + ' database(s) from ' + c.endpoint + ': ' + cat.models.length + ' models, ' + cat.components.filter(function (x) { return x.kind === 'mapping'; }).length + ' mapping blocks');
-      rebuildCatalog();
-    }).catch(function (e) { c.busy = false; c.error = 'Nothing read'; progress(c, describeFailure(e), true); refresh(); });
+      rebuildCatalog(opts.stay);
+    }).catch(function (e) { c.busy = false; c.error = 'Nothing read'; progress(c, describeFailure(e), true); refresh(); return false; });
   }
   /* Everything read so far, from every connection plus any Designer files, as one catalog. */
-  function rebuildCatalog() {
+  function rebuildCatalog(stay) {
     var live = liveConns(), choices = S.catalog && S.catalog.choices;
     var cat = live.length ? live.slice(1).reduce(function (acc, c) { return GF.mergeCatalog(acc, c.catalog); }, live[0].catalog) : null;
     if (S.designerCat) cat = cat ? GF.mergeCatalog(cat, S.designerCat) : S.designerCat;
     if (!cat) { S.catalog = S.ix = null; S.source = null; go('#/connect'); render(); return; }
     cat = Object.assign({}, cat, { choices: Object.assign({}, choices) });
-    useCatalog(cat, live.length ? 'live' : 'designer');
+    useCatalog(cat, live.length ? 'live' : 'designer', stay);
   }
-  function useCatalog(cat, source) {
+  function useCatalog(cat, source, stay) {
+    if (source === 'live') {
+      // compare the cart with what was just read; a part edited or removed keeps the cart's copy
+      var rc = GF.reconcileCart({ cat: cat, cart: wanted(), held: S.held, origin: originOf, read: readScope() });
+      var to = function (i) { return rc.moved[i] || i; }, once = function (i, n, a) { return a.indexOf(i) === n; };
+      cat = rc.cat; S.cart = S.cart.map(to).filter(once); S.wantCart = S.wantCart.map(to).filter(once); S.held = rc.held;
+    }
     if (S.savedChoices) cat = Object.assign({}, cat, { choices: Object.assign({}, S.savedChoices, cat.choices) });
     S.catalog = cat; S.source = source; S.ix = GF.buildIndex(cat);
     // parts not in this catalog wait for the databases that hold them
@@ -10835,6 +11224,7 @@ var GF_TESTS = (function () {
     S.cart = S.cart.filter(function (i) { return S.ix.byIri[i]; });
     var back = S.wantCart.filter(function (i) { return S.ix.byIri[i] && !inCart(i); });
     if (back.length) { S.cart = S.cart.concat(back); S.wantCart = S.wantCart.filter(function (i) { return back.indexOf(i) < 0; }); log('action', 'Back in your cart from your saved work: ' + plural(back.length, 'part')); }
+    if (stay) { refresh(); return; }
     S.graphs = {}; S.global.hidden = {};
     S.facets = noFacets();
     go('#/');
@@ -10910,6 +11300,7 @@ var GF_TESTS = (function () {
     h.push('<div class="scrim"></div><div class="modal" role="dialog" aria-label="Checkout"><header><h2>Checkout</h2><div class="steps">' + CO_STEPS.map(function (s, i) {
       return '<span class="' + (i === co.step ? 'on' : i < co.step ? 'done' : '') + '">' + (i + 1) + '. ' + s + '</span>'; }).join('') + '</div><span class="spacer"></span>' +
       (co.step < 3 ? '<button class="ghost" data-closelayer title="Close">✕</button>' : '') + '</header><div class="body">');
+    if (co.step < 3) h.push(heldHtml());
     if (co.step === 0) {
       h.push(c ? '<div class="notice">' + (t.createDatabase ? 'This creates a new database just for this use case on <b>' + esc(c.name) + '</b>. Nothing else on the server changes.' :
         'This writes to an existing database on <b>' + esc(c.name) + '</b>. A model graph or reasoning schema of the same name is only replaced if you allow it below.') + '</div>' :
@@ -11081,7 +11472,7 @@ var GF_TESTS = (function () {
     var m = document.createElement('div'); m.id = 'ctxmenu'; m.className = 'ctxmenu';
     m.innerHTML = '<button data-appmenu="connect">Connections</button>' + (S.ix ? '<button data-appmenu="gaps">Gaps and overlaps</button>' : '') +
       '<button data-appmenu="samples">' + (S.source === 'sample' ? 'Hide samples' : 'Show samples') + '</button>' +
-      '<div class="sep"></div><button data-appmenu="theme">' + (isDark() ? 'Light mode' : 'Dark mode') + '</button><button data-appmenu="help">How this works</button>';
+      '<div class="sep"></div><button data-appmenu="theme">' + (isDark() ? 'Light mode' : 'Dark mode') + '</button><button data-appmenu="help">Help</button>';
     placeMenu(m, btn);
   }
   function appMenu(kind) {
@@ -11090,7 +11481,7 @@ var GF_TESTS = (function () {
     if (kind === 'gaps') go('#/gaps');
     if (kind === 'samples') { if (S.source === 'sample') hideSamples(); else showSamples(); }
     if (kind === 'theme') toggleTheme();
-    if (kind === 'help') openAbout();
+    if (kind === 'help') openHelp();
   }
   function exportCart(kind) {
     var snap = $('#snapChk'); if (snap) S.snap = snap.checked;
@@ -11161,7 +11552,7 @@ var GF_TESTS = (function () {
         return { name: c.name, endpoint: c.endpoint, authMode: c.authMode, username: c.username, catalogDb: c.catalogDb,
           databases: c.loaded.length ? c.loaded : Object.keys(c.pick).filter(function (d) { return c.pick[d]; }) };
       }),
-      sample: S.source === 'sample', designer: S.designerCat || null, catalog: withCatalog && S.catalog ? S.catalog : null, blocks: blockOpts(), notes: S.asm.notes });
+      sample: S.source === 'sample', designer: S.designerCat || null, catalog: withCatalog && S.catalog ? S.catalog : null, blocks: blockOpts(), notes: S.asm.notes, held: (snapshotCart(), S.held) });
   }
   function restoreProject(p) {
     S.asm.title = p.name || S.asm.title;
@@ -11183,6 +11574,7 @@ var GF_TESTS = (function () {
     });
     S.wantCart = S.wantCart.concat(p.cart.filter(function (i) { return S.wantCart.indexOf(i) < 0 && !inCart(i); }));
     if (p.designer) S.designerCat = p.designer;
+    if (p.held) S.held = Object.assign({}, p.held, S.held);
     if (p.blocks) { S.asm.fill = p.blocks.fill; S.asm.whole = p.blocks.whole; S.asm.skip = p.blocks.skip.slice(); }
     if (p.catalog) useCatalog(p.catalog, 'snapshot');
     else if (p.sample && (!S.catalog || S.source === 'sample' || S.source === 'snapshot')) useCatalog(JSON.parse(JSON.stringify(GF_DEMO)), 'sample');
@@ -11231,29 +11623,41 @@ var GF_TESTS = (function () {
     return true;
   }
   function startOver() {
-    S.cart = []; S.wantCart = []; S.asm.title = ''; S.asm.notes = noNotes(); S.savedChoices = null;
+    S.cart = []; S.wantCart = []; S.held = {}; S.asm.title = ''; S.asm.notes = noNotes(); S.savedChoices = null;
     S.conns = S.conns.filter(function (c) { return c.dbs.length; });
     log('action', 'Started over');
     render();
   }
 
-  /* ------------------------------------------------------------------ about */
-  function openAbout() {
-    var h = ['<div class="scrim" data-closelayer></div><div class="modal" role="dialog" aria-label="How this works"><header><h2 class="grow">How ' + esc(APP_NAME) + ' works</h2><button class="ghost" data-closelayer>✕</button></header><div class="body">'];
-    h.push('<p>Earlier projects left behind model components: classes, relationships, attributes, inference rules, and the mappings that fill them with data from source systems. Find the parts you can reuse, put them in your cart, see how they fit together and which have data behind them, then check out to create a new knowledge graph, with a guide describing what it contains.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Component types</h3><table class="parts">' + GF.KIND_ORDER.map(function (k) {
-      return '<tr><td><b>' + esc(K[k].label) + '</b></td><td>' + esc(K[k].help || 'Description not written yet.') + '</td></tr>'; }).join('') + '</table>');
-    h.push('<h3 style="margin:16px 0 6px">Data behind your model</h3><table class="parts">' + COV_ORDER.map(function (s) {
-      return '<tr><td>' + covPill(s) + '</td><td>' + esc(COVERAGE[s].help) + '</td></tr>'; }).join('') + '</table>');
-    h.push('<h3 style="margin:16px 0 6px">Where the parts come from</h3><p>When connected to a Stardog server, each reasoning schema of each database is a model. A mapping block is one source query of a virtual graph and the statements it makes about one kind of thing. Mapping blocks come from the server’s catalog and, for any virtual graph the catalog does not cover, from the virtual graph itself: each one is shown against the classes, relationships and attributes it fills, in the database its virtual graph belongs to. Designer project files can be opened alongside, and a cart can be saved as one.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Your model</h3><p>The panel at the bottom draws what is in your cart as it comes together. Parts you have added are solid. Nearby parts you have not added are faded, more so the further they are from what you chose; a relationship between two classes you already have is the most visible. Right-click anything to add it.</p>');
-    h.push('<h3 style="margin:16px 0 6px">What you see</h3><p>The home page counts the classes, relationships, attributes, rules and mapping blocks read, each once however many models define it, then lists the models database by database and the source tables already mapped. Search, the models and the all-models view lead to each part; its page shows its full description, where it fits and how others have mapped it.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Ready to check out?</h3><p>The Readiness tab of the assembled view scores your cart and lists what is left: parts it refers to, data behind each part, choices between definitions, and sources that identify the same thing differently.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Checking out</h3><p>Checkout writes your model to a database (by default a new one just for this use case), registers a reasoning schema for it, and creates one virtual graph per source system from the mapping blocks your cart needs, each with only the statements your cart uses. The record of who deployed what is written with the model. Everything is read back afterwards, Without a server, checkout is a rehearsal that shows exactly what would be sent.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Saving your work</h3><p>Your cart, server addresses, sign-in names and chosen databases are kept in this browser. Save a project from the download menu to share it: a colleague opens the file here and sees the same cart, and with the catalog included they can browse it without a server. Passwords and tokens are never saved.</p>');
-    h.push('<h3 style="margin:16px 0 6px">Shortcuts</h3><p><kbd>/</kbd> search · <kbd>Esc</kbd> close · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> diagnostics</p>');
-    h.push('</div></div>');
-    $('#layer').innerHTML = h.join('');
+  /* ------------------------------------------------------------------ help and release notes (content: gf-help) */
+  function noteHtml(text) {
+    return esc(text).replace(/\{\*(.+?)\*\}/g, '<i>$1</i>').replace(/\[\[(.+?)\|([a-z]+)\]\]/g, '<button class="linkbtn" data-help="$2">$1</button>');
+  }
+  function helpBody(d) {
+    var kinds = '<table class="parts">' + GF.KIND_ORDER.map(function (k) { return '<tr><td><b>' + esc(K[k].label) + '</b></td><td>' + esc(K[k].help || 'Description not written yet.') + '</td></tr>'; }).join('') + '</table>';
+    var cover = '<table class="parts">' + COV_ORDER.map(function (s) { return '<tr><td>' + covPill(s) + '</td><td>' + esc(COVERAGE[s].help) + '</td></tr>'; }).join('') + '</table>';
+    return d.body.replace('{KINDS}', kinds).replace('{COVERAGE}', cover);
+  }
+  function notesHtml() {
+    var onBranch = GF_HELP.APP_VERSION.indexOf('+') >= 0;
+    return '<h3>Release notes</h3>' + GF_HELP.RELEASE_NOTES.filter(function (n) { return onBranch || !n.pending; }).map(function (n) {
+      return '<div class="rn"><div><b class="mono">v' + esc(n.version) + '</b> <span class="small dim">' + esc(n.date) + '</span> <b>' + esc(n.title) + '</b>' + (n.pending ? ' <span class="heldtag">not released yet</span>' : '') + '</div><ul>' +
+        n.items.map(function (i) { return '<li>' + noteHtml(i) + '</li>'; }).join('') + '</ul></div>';
+    }).join('');
+  }
+  function openHelp(id) {
+    closeCtx(); S.drawer = false;
+    var d = GF_HELP.DOCS.filter(function (x) { return x.id === id; })[0];
+    if (!d && id !== 'notes') { d = GF_HELP.DOCS[0]; id = d.id; }
+    var nav = GF_HELP.GROUPS.map(function (g) {
+      return '<h4>' + esc(g[1]) + '</h4>' + GF_HELP.DOCS.filter(function (x) { return x.group === g[0]; }).map(function (x) {
+        return '<button data-help="' + x.id + '" class="' + (x.id === id ? 'on' : '') + '">' + esc(x.title) + '</button>'; }).join('');
+    }).join('');
+    var body = id === 'notes' ? notesHtml() : '<h3>' + esc(d.title) + '</h3><p class="small dim">Where: ' + d.where + '</p>' + helpBody(d);
+    $('#layer').innerHTML = '<div class="scrim" data-closelayer></div><div class="modal help" role="dialog" aria-label="Help"><header><h2>' + esc(APP_NAME) + ' help</h2><span class="small dim mono">v' + esc(GF_HELP.APP_VERSION) + '</span>' +
+      '<button class="small' + (id === 'notes' ? ' on' : '') + '" data-help="notes">Release notes</button><span class="spacer"></span><button class="ghost" data-closelayer title="Close">✕</button></header>' +
+      '<div class="helpcols"><nav aria-label="Help sections">' + nav + '</nav><div class="body">' + body + '</div></div></div>';
+    var on = $('#layer .help nav .on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
 
   /* ------------------------------------------------------------------ events */
@@ -11277,6 +11681,9 @@ var GF_TESTS = (function () {
     if ((el = closest(t, '[data-openproject]'))) { $('#projectFile').click(); return; }
     if ((el = closest(t, '[data-conntemplate]'))) { download('graph-shop-connections.yaml', GF.CONNECTION_TEMPLATE, 'text/yaml'); return; }
     if ((el = closest(t, '[data-ctx]'))) { ctxAction(el.getAttribute('data-ctx')); return; }
+    if ((el = closest(t, '[data-help]'))) { openHelp(el.getAttribute('data-help')); return; }
+    if ((el = closest(t, '[data-refresh]'))) { var rf = el.getAttribute('data-refresh'); refreshServers(rf === 'all' ? deployable() : [connById(rf)]); return; }
+    if ((el = closest(t, '[data-held]'))) { resolveHeld(el.getAttribute('data-held'), el.getAttribute('data-iri'), el.getAttribute('data-to')); return; }
     if ((el = closest(t, '[data-connadd]'))) { openConnForm(); return; }
     if ((el = closest(t, '[data-connsignin]'))) { signIn(); return; }
     if ((el = closest(t, '[data-connedit]'))) { openConnForm(connById(el.getAttribute('data-connedit'))); return; }
@@ -11488,6 +11895,7 @@ var GF_TESTS = (function () {
   $('#globalBtn').onclick = function () { go('#/global'); };
   $('#exportBtn').onclick = function () { if ($('#ctxmenu')) closeCtx(); else openExportMenu(this); };
   $('#importBtn').onclick = function () { if ($('#ctxmenu')) closeCtx(); else openImportMenu(this); };
+  $('#helpBtn').onclick = function () { openHelp(); };
   $('#menuBtn').onclick = function () { if ($('#ctxmenu')) closeCtx(); else openAppMenu(this); };
   function isDark() { return (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark'; }
   function toggleTheme() {
@@ -11669,6 +12077,27 @@ var GF_TESTS = (function () {
       var kept = S.asm.notes.purpose === 'Typed purpose' && S.asm.notes.audience[0].role === 'Planner';
       S.modelTab.c360 = keepTab; S.asm.notes = keepNotes; S.asm.tab = keepAsm;
       return !shown ? 'the model’s Use cases tab does not show its purpose, roles and questions' : !box || !role ? 'the cart has no Use cases fields' : !kept ? 'what was typed is not kept' : '';
+    });
+    ui('help: the ? button opens it, and every section and link opens', function () {
+      $('#helpBtn').click();
+      if (!$('.modal.help')) return 'the ? button opened nothing';
+      var bad = GF_HELP.DOCS.filter(function (d) { openHelp(d.id); return !$('.modal.help .body h3') || $('.modal.help .body h3').textContent !== d.title || /\{(KINDS|COVERAGE)\}/.test($('.modal.help .body').innerHTML); }).map(function (d) { return d.id; });
+      openHelp('notes');
+      var links = $$('.modal.help .body [data-help]'), notes = $$('.modal.help .rn').length;
+      if (links.length) links[0].click();
+      var followed = !links.length || !!$('.modal.help nav .on');
+      $('#layer').innerHTML = '';
+      return bad.length ? 'sections that do not open: ' + bad.join(', ') : !notes || !followed ? 'release notes ' + notes + ', link ' + followed : '';
+    });
+    ui('a part of the cart that changed on the server is listed with its choices', function () {
+      var keep = S.cart.slice(), iri = GF.expand('c360:Customer', S.ix.prefixes), part = S.ix.byIri[iri];
+      S.cart = [iri]; S.held = {}; S.held[iri] = { c: { kind: 'class', label: part.label, iri: iri }, state: 'gone', kept: false, cand: [] };
+      location.hash = '#/connect'; render(); openDrawer(); // the cart also opens over the Connections page
+      var box = $('.drawer .heldbox'), ok = box && box.querySelector('[data-held="keep"]') && box.querySelector('[data-held="remove"]') && $('.drawer .heldtag') && $('#cartBtn .alert');
+      if (ok) box.querySelector('[data-held="keep"]').click();
+      var kept = S.held[iri] && S.held[iri].kept && S.cart.indexOf(iri) >= 0 && /kept as you had/.test(($('.drawer .heldbox summary') || {}).textContent || '');
+      closeDrawer(); S.held = {}; S.cart = keep; refresh();
+      return !ok ? 'no choices shown' : kept ? '' : 'keeping did not keep it';
     });
     ui('readiness shows a score and what is left', function () {
       S.start.tab = 'describe'; S.cart = [GF.expand('c360:placedOrder', S.ix.prefixes)]; S.asm.tab = 'ready'; location.hash = '#/assemble'; render();

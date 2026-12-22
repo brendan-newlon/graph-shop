@@ -51,6 +51,9 @@ databases and the catalog database, and permission to list virtual graphs and re
   **Show mappings** to open it.
 - **Your model** (bottom panel) draws what is in your cart, with nearby elements faded, and the mapping
   blocks that could fill your cart as faded "+ table" pills.
+- **Refresh** (on the Connections page) reads your servers again. A part of your cart that was edited or
+  removed there is pointed out, and you choose what to do with it.
+- The **?** button opens help for every screen, with the release notes.
 - **Your cart → Mapping blocks** shows the data your cart will get, statement by statement.
 - **Gaps and overlaps** (☰ menu) lists things worth tidying.
 
